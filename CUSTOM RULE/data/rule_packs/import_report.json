@@ -1,0 +1,376 @@
+{
+ "imported_at": "2026-12-10T23:59:53",
+ "pack": "user",
+ "files": [
+  {
+   "file": "demo_good.yml",
+   "format": "sigma",
+   "loaded": [
+    {
+     "rule_id": "sigma:5b8f6a3e-1f4c-4d55-9a51-3c2e7f0d9a11",
+     "source": "sigma",
+     "pack": "user",
+     "title": "TITAN import demo - notepad opened with a marker",
+     "level": "low",
+     "severity": "low",
+     "event_types": [
+      "process.start"
+     ],
+     "tags": [],
+     "file": "demo_good.yml",
+     "notes": []
+    }
+   ],
+   "rejected": [],
+   "installed_as": "user\\demo_good.yml"
+  },
+  {
+   "file": "demo_not_matching.yml",
+   "format": "sigma",
+   "loaded": [],
+   "rejected": [
+    {
+     "rule_id": "sigma:7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f",
+     "title": "TITAN import demo - needs OriginalFileName",
+     "file": "demo_not_matching.yml",
+     "reason": "needs OriginalFileName, which TITAN does not observe",
+     "kind": "not_applicable",
+     "missing_fields": [
+      "OriginalFileName"
+     ]
+    }
+   ]
+  }
+ ],
+ "loaded": 1,
+ "not_applicable": 1,
+ "unsupported": 0,
+ "invalid": 0,
+ "skipped_files": [],
+ "missing_fields": [
+  "OriginalFileName"
+ ],
+ "watched": [
+  {
+   "event_type": "process.start",
+   "label": "Program started",
+   "origin": "Process endpoint",
+   "fields": [
+    {
+     "name": "image",
+     "meaning": "program path (full path from the Process endpoint)"
+    },
+    {
+     "name": "commandline",
+     "meaning": "full command line"
+    },
+    {
+     "name": "parentimage",
+     "meaning": "parent program (name only)"
+    },
+    {
+     "name": "user",
+     "meaning": "user account"
+    },
+    {
+     "name": "integritylevel",
+     "meaning": "integrity level (low/medium/high/system)"
+    },
+    {
+     "name": "processid",
+     "meaning": "PID"
+    },
+    {
+     "name": "parentprocessid",
+     "meaning": "parent PID"
+    }
+   ],
+   "fixed": {
+    "eventid": "1",
+    "channel": "microsoft-windows-sysmon/operational",
+    "providername": "microsoft-windows-sysmon",
+    "severityvalue": "information"
+   }
+  },
+  {
+   "event_type": "network.connect",
+   "label": "Network connection",
+   "origin": "Network endpoint",
+   "fields": [
+    {
+     "name": "image",
+     "meaning": "program (name only)"
+    },
+    {
+     "name": "destinationip",
+     "meaning": "remote IP"
+    },
+    {
+     "name": "destinationport",
+     "meaning": "remote port"
+    },
+    {
+     "name": "sourceip",
+     "meaning": "local IP"
+    },
+    {
+     "name": "sourceport",
+     "meaning": "local port"
+    },
+    {
+     "name": "protocol",
+     "meaning": "tcp/udp"
+    },
+    {
+     "name": "initiated",
+     "meaning": "true when this machine opened the connection"
+    },
+    {
+     "name": "destinationhostname",
+     "meaning": "TLS SNI / HTTP host when the packet shows it"
+    },
+    {
+     "name": "processid",
+     "meaning": "PID"
+    }
+   ],
+   "fixed": {
+    "eventid": "3",
+    "channel": "microsoft-windows-sysmon/operational",
+    "providername": "microsoft-windows-sysmon",
+    "severityvalue": "information"
+   }
+  },
+  {
+   "event_type": "dns.query",
+   "label": "DNS lookup",
+   "origin": "Network endpoint",
+   "fields": [
+    {
+     "name": "image",
+     "meaning": "program (name only)"
+    },
+    {
+     "name": "queryname",
+     "meaning": "name looked up"
+    },
+    {
+     "name": "queryresults",
+     "meaning": "answers"
+    },
+    {
+     "name": "processid",
+     "meaning": "PID"
+    }
+   ],
+   "fixed": {
+    "eventid": "22",
+    "channel": "microsoft-windows-sysmon/operational",
+    "providername": "microsoft-windows-sysmon",
+    "severityvalue": "information"
+   }
+  },
+  {
+   "event_type": "file.create",
+   "label": "File created",
+   "origin": "Files endpoint",
+   "fields": [
+    {
+     "name": "image",
+     "meaning": "program (name only)"
+    },
+    {
+     "name": "targetfilename",
+     "meaning": "file path"
+    },
+    {
+     "name": "processid",
+     "meaning": "PID"
+    }
+   ],
+   "fixed": {
+    "eventid": "11",
+    "channel": "microsoft-windows-sysmon/operational",
+    "providername": "microsoft-windows-sysmon",
+    "severityvalue": "information"
+   }
+  },
+  {
+   "event_type": "file.delete",
+   "label": "File deleted",
+   "origin": "Files endpoint",
+   "fields": [
+    {
+     "name": "image",
+     "meaning": "program (name only)"
+    },
+    {
+     "name": "targetfilename",
+     "meaning": "file path"
+    },
+    {
+     "name": "processid",
+     "meaning": "PID"
+    }
+   ],
+   "fixed": {
+    "eventid": "23",
+    "channel": "microsoft-windows-sysmon/operational",
+    "providername": "microsoft-windows-sysmon",
+    "severityvalue": "information"
+   }
+  },
+  {
+   "event_type": "powershell.script_block",
+   "label": "PowerShell script run",
+   "origin": "Windows PowerShell log",
+   "fields": [
+    {
+     "name": "scriptblocktext",
+     "meaning": "script text (first 4 KB)"
+    },
+    {
+     "name": "path",
+     "meaning": "script file"
+    },
+    {
+     "name": "scriptblockid",
+     "meaning": "block id"
+    }
+   ],
+   "fixed": {
+    "eventid": "4104",
+    "channel": "microsoft-windows-powershell/operational",
+    "providername": "microsoft-windows-powershell",
+    "severityvalue": "verbose"
+   }
+  },
+  {
+   "event_type": "service.install",
+   "label": "Service installed",
+   "origin": "Windows System log",
+   "fields": [
+    {
+     "name": "servicename",
+     "meaning": "service name"
+    },
+    {
+     "name": "imagepath",
+     "meaning": "service program / command"
+    },
+    {
+     "name": "accountname",
+     "meaning": "run-as account"
+    },
+    {
+     "name": "servicetype",
+     "meaning": "type"
+    },
+    {
+     "name": "starttype",
+     "meaning": "start type"
+    }
+   ],
+   "fixed": {
+    "eventid": "7045",
+    "channel": "system",
+    "providername": "service control manager",
+    "severityvalue": "information"
+   }
+  },
+  {
+   "event_type": "defender.detection",
+   "label": "Defender found a threat",
+   "origin": "Windows Defender log",
+   "fields": [
+    {
+     "name": "threatname",
+     "meaning": "threat name"
+    },
+    {
+     "name": "severity",
+     "meaning": "Defender severity"
+    },
+    {
+     "name": "category",
+     "meaning": "category"
+    },
+    {
+     "name": "path",
+     "meaning": "file path"
+    },
+    {
+     "name": "status",
+     "meaning": "status"
+    }
+   ],
+   "fixed": {
+    "eventid": "1116",
+    "channel": "microsoft-windows-windows defender/operational",
+    "providername": "microsoft-windows-windows defender",
+    "severityvalue": "warning"
+   }
+  },
+  {
+   "event_type": "defender.remediation",
+   "label": "Defender acted on a threat",
+   "origin": "Windows Defender log",
+   "fields": [
+    {
+     "name": "threatname",
+     "meaning": "threat name"
+    },
+    {
+     "name": "severity",
+     "meaning": "Defender severity"
+    },
+    {
+     "name": "category",
+     "meaning": "category"
+    },
+    {
+     "name": "path",
+     "meaning": "file path"
+    },
+    {
+     "name": "action",
+     "meaning": "action taken"
+    },
+    {
+     "name": "status",
+     "meaning": "status"
+    }
+   ],
+   "fixed": {
+    "eventid": "1117",
+    "channel": "microsoft-windows-windows defender/operational",
+    "providername": "microsoft-windows-windows defender",
+    "severityvalue": "information"
+   }
+  },
+  {
+   "event_type": "defender.event",
+   "label": "Defender status change",
+   "origin": "Windows Defender log",
+   "fields": [
+    {
+     "name": "eventid",
+     "meaning": "Defender event ID (e.g. 5001 real-time protection off)"
+    },
+    {
+     "name": "errorcode",
+     "meaning": "error code"
+    },
+    {
+     "name": "errordescription",
+     "meaning": "error text"
+    }
+   ],
+   "fixed": {
+    "channel": "microsoft-windows-windows defender/operational",
+    "providername": "microsoft-windows-windows defender"
+   }
+  }
+ ],
+ "source": "inbox"
+}

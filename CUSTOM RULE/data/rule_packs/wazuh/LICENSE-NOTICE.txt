@@ -1,0 +1,3 @@
+Wazuh ruleset files from https://github.com/wazuh/wazuh v4.14.11 (ruleset/rules).
+Copyright (C) 2015, Wazuh Inc. Licensed under GPLv2.
+Only Windows event-channel, Sysmon, Defender, System and PowerShell files are kept.

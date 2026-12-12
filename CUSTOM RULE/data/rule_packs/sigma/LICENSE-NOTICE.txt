@@ -1,0 +1,4 @@
+Sigma rules from https://github.com/SigmaHQ/sigma release r2026-07-01 (sigma_core+).
+Licensed under the Detection Rule License (DRL) 1.1: https://github.com/SigmaHQ/Detection-Rule-License
+Author and reference fields are kept in every rule file.
+Only Windows rules that TITAN can evaluate were kept.
