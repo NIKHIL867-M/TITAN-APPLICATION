@@ -8,7 +8,6 @@ command -- ran fully unauthenticated with no warning. Now: no token AND no
 explicit gekko_allow_unauthenticated_local opt-in => /api/* refuses to
 serve (503), not silently open.
 """
-import os
 
 from fastapi.testclient import TestClient
 

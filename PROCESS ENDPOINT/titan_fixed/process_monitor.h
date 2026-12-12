@@ -30,6 +30,7 @@
 #include "resource_pressure.h"
 
 #include <atomic>
+#include <cstring>
 #include <evntcons.h>
 #include <evntrace.h>
 #include <mutex>
@@ -98,6 +99,19 @@ namespace titan {
 
     class ProcessMonitor {
     public:
+        // Parent PID from a Kernel-Process ProcessStart (event 1) payload.
+        // Layout per the provider manifest: v0-v2 = ProcessID(4), CreateTime(8),
+        // ParentProcessID(4) -> offset 12; v3+ (Windows 10/11) insert a
+        // ProcessSequenceNumber(8) after ProcessID -> offset 20. Returns 0 if
+        // the payload is too short.
+        static DWORD ParentPidFromStartEvent(const BYTE* data, ULONG len, UCHAR version) noexcept {
+            const ULONG offset = version >= 3 ? 20u : 12u;
+            if (data == nullptr || len < offset + 4) return 0;
+            DWORD value = 0;
+            memcpy(&value, data + offset, sizeof(value));
+            return value;
+        }
+
         explicit ProcessMonitor(AsyncLogger& logger, FilterEngine& filter);
         ~ProcessMonitor();
 
@@ -151,7 +165,8 @@ namespace titan {
         void OnProcessEvent(PEVENT_RECORD record);
 
         // Per-event-type handlers
-        void HandleProcessStart(const BYTE* data, ULONG len, uint64_t ts);
+        void HandleProcessStart(const BYTE* data, ULONG len, uint64_t ts, UCHAR version,
+            PEVENT_RECORD record);
         void HandleProcessStop(const BYTE* data, ULONG len, uint64_t ts);
         void HandleProcessDCStart(const BYTE* data, ULONG len, uint64_t ts);
         void HandleThreadCreate(const BYTE* data, ULONG len, uint64_t ts);
@@ -169,9 +184,6 @@ namespace titan {
         static IntegrityLevel QueryIntegrity(HANDLE hToken);
         static TokenElevation QueryElevation(HANDLE hToken);
         static DWORD QueryRealParent(HANDLE hProcess);
-        static std::wstring ReadUnicodeString(const BYTE* data, ULONG& offset,
-            ULONG len);
-        static std::string ReadSidString(const BYTE* data, ULONG& offset, ULONG len);
 
         // Members
         AsyncLogger& logger_;

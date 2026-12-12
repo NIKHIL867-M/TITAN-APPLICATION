@@ -1,6 +1,5 @@
 """Reliable native Qt desktop launcher for GEKKO."""
 
-import socket
 import os
 import secrets
 import subprocess
@@ -133,7 +132,7 @@ def main() -> None:
     try:
         api_process = _start_api()
     except RuntimeError as exc:
-        app = QApplication.instance() or QApplication([])
+        _app = QApplication.instance() or QApplication([])  # must stay alive for QMessageBox
         QMessageBox.critical(None, "Startup Failed", f"{exc}\nCheck whether port {PORT} is occupied and inspect logs/backend.log.")
         return
     if os.environ.get("DESKTOP_START_WATCHER", "true").lower() == "true":

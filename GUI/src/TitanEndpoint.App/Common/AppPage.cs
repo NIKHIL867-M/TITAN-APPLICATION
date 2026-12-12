@@ -11,10 +11,12 @@ public enum AppPage
     Correlation,
     CorrelationGraph,
     IncidentGraph,
+    FlaggedIncidents,
     StixExport,
     CustomRules,
     Alerts,
     UnifiedLogs,
+    LogSearch,
     SystemHealth,
     Settings
 }

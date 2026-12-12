@@ -23,7 +23,6 @@ without a tray icon — not a fatal error.
 from __future__ import annotations
 
 import logging
-import os
 import threading
 import webbrowser
 from pathlib import Path

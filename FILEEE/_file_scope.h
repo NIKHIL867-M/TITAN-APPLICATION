@@ -257,19 +257,22 @@ namespace titan::fim
     // Path helpers
     // =========================================================================
 
+    // Case-insensitive "path is base or lives under base". Same towlower rule as
+    // ToLower(), but compares in place: this runs several times per file event
+    // (once per protected/startup/temp base), and the old copy-and-lowercase of
+    // both strings on every call capped the File endpoint at ~10k events/s.
     inline bool PathStartsWith(const std::wstring& path, const std::wstring& base)
     {
         if (base.empty()) return false;
-        std::wstring normalized_path = ToLower(path);
-        std::wstring normalized_base = ToLower(base);
-        while (normalized_base.size() > 3 &&
-            (normalized_base.back() == L'\\' || normalized_base.back() == L'/'))
-            normalized_base.pop_back();
+        size_t n = base.size();
+        while (n > 3 && (base[n - 1] == L'\\' || base[n - 1] == L'/'))
+            --n;
 
-        if (normalized_path.rfind(normalized_base, 0) != 0) return false;
-        if (normalized_path.size() == normalized_base.size()) return true;
-        return normalized_path[normalized_base.size()] == L'\\' ||
-            normalized_path[normalized_base.size()] == L'/';
+        if (path.size() < n) return false;
+        for (size_t i = 0; i < n; ++i)
+            if (::towlower(path[i]) != ::towlower(base[i])) return false;
+        if (path.size() == n) return true;
+        return path[n] == L'\\' || path[n] == L'/';
     }
 
     inline bool IsProtectedPath(const std::wstring& path)
@@ -322,17 +325,6 @@ namespace titan::fim
         return LOW_PRIORITY_EXTENSIONS.count(GetExtension(path)) > 0;
     }
 
-    // Backward-compat alias
-    inline bool IsIgnoredExtension(const std::wstring& path)
-    {
-        return IsLowPriorityExtension(path);
-    }
-
-    inline bool HasNoExtension(const std::wstring& path)
-    {
-        return std::filesystem::path(path).extension().empty();
-    }
-
     // =========================================================================
     // EventBucket
     //
@@ -348,6 +340,43 @@ namespace titan::fim
 
     enum class EventBucket { DROP, A, B, C };
 
+    // File names that matter wherever they appear: credential dumps, ransomware notes and
+    // extensions, antivirus test files. They are never folded into a "busy directory" summary --
+    // a live simulation showed an attacker's files vanishing from the log exactly when a directory
+    // became busy (e.g. in the middle of an encryption burst), which is when they matter most.
+    inline bool IsHighSignalName(const std::wstring& path)
+    {
+        const size_t sep = path.find_last_of(L"\\/");
+        const std::wstring name = ToLower(sep == std::wstring::npos ? path : path.substr(sep + 1));
+        if (name.empty()) return false;
+        static const std::unordered_set<std::wstring> kExt = {
+            L".dmp", L".dit", L".hiv", L".kirbi", L".ccache",
+            L".locked", L".lockbit", L".wncry", L".wcry", L".wnry", L".ryk", L".conti", L".locky",
+            L".cerber", L".akira", L".royal", L".zepto", L".crypted", L".encrypted",
+        };
+        if (kExt.count(GetExtension(name)) > 0) return true;
+        static const wchar_t* const kParts[] = {
+            L"lsass", L"ntds", L"mimikatz", L"eicar", L"ransom", L"decrypt", L"how_to_recover",
+            L"how-to-recover", L"recover_files", L"restore_files", L"files_encrypted", L"readme_to",
+        };
+        for (const wchar_t* part : kParts)
+            if (name.find(part) != std::wstring::npos) return true;
+        // Saved registry hives: SAM / SECURITY / SYSTEM, bare or with a copy-style extension.
+        static const wchar_t* const kHives[] = {L"sam", L"security", L"system"};
+        for (const wchar_t* hive : kHives)
+        {
+            const std::wstring h = hive;
+            if (name == h) return true;
+            if (name.rfind(h + L".", 0) == 0)
+            {
+                const std::wstring ext = name.substr(h.size());
+                if (ext == L".save" || ext == L".bak" || ext == L".hiv" || ext == L".copy" || ext == L".backup")
+                    return true;
+            }
+        }
+        return false;
+    }
+
     inline EventBucket ClassifyEvent(const std::wstring& path)
     {
         if (path.empty())
@@ -356,6 +385,7 @@ namespace titan::fim
         if (IsStartupPath(path))         return EventBucket::A;
         if (IsProtectedPath(path))       return EventBucket::A;
         if (IsExecutableExtension(path)) return EventBucket::A;
+        if (IsHighSignalName(path))      return EventBucket::A;
         if (IsKnownTempPath(path))       return EventBucket::B;
 
         return EventBucket::C;

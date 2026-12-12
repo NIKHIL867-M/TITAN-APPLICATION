@@ -12,7 +12,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition x:Name="PentagonRow" Height="1.15*" MinHeight="300"/>
+            <RowDefinition x:Name="PentagonRow" Height="1.15*" MinHeight="500"/>
             <RowDefinition x:Name="TableSplitterRow"
                            Height="{Binding IsChecked, ElementName=ShowTableToggle, Converter={StaticResource BoolToGridLength}, ConverterParameter=6}"/>
             <RowDefinition x:Name="TableRow" MinHeight="0"
@@ -65,9 +65,7 @@
                     <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <TextBlock Text="Live Endpoint Connection Flow" Style="{StaticResource SectionLabelStyle}"/>
                         <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"
-                                   Text="An edge means the Correlator has joined these two endpoints' evidence -- thicker/brighter as real connections accumulate. This is an observed association, not a claimed direction or cause."/>
-                        <TextBlock Style="{StaticResource SecondaryTextStyle}" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,0"
-                                   Text="Click a node to focus on that endpoint, or a connection's count badge to focus on that pair -- everything else dims. Click the same thing again, or Clear Selection below, to clear. The number under each node's dot is that endpoint's live record count."/>
+                                   Text="A line = the Correlator joined these endpoints' evidence (an observed association, not a cause). Thicker = more events · green dot = live · hover a node to preview its links, click to filter."/>
                         <!-- Santosh, 2026-08-31: "in the correlation there are 2 pages... I cannot
                              unselect it, work more on that UI functionality." This page previously had
                              NO clear/status control at all: ShowAllIncidentsCommand and
@@ -85,11 +83,16 @@
                         </DockPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                             <TextBlock Text="Zoom" VerticalAlignment="Center" Margin="0,0,8,0" Style="{StaticResource SecondaryTextStyle}" FontSize="11"/>
-                            <Slider Width="140" Minimum="0.7" Maximum="1.8" Value="{Binding GraphZoom}" TickFrequency="0.1" VerticalAlignment="Center"
+                            <Slider x:Name="ZoomSlider" Width="140" Minimum="0.7" Maximum="1.8" Value="{Binding GraphZoom}" TickFrequency="0.1" VerticalAlignment="Center"
                                     AutomationProperties.Name="Zoom the live endpoint connection flow graph"
                                     AutomationProperties.AutomationId="CorrelationFlowGraphZoomSlider"/>
                             <TextBlock Text="{Binding GraphZoom, StringFormat={}{0:P0}}" VerticalAlignment="Center" Margin="8,0,0,0"
                                        Style="{StaticResource SecondaryTextStyle}" FontSize="11"/>
+                            <Button Content="Fit / Reset View" Margin="12,0,0,0" Padding="8,3" FontSize="11" Click="ResetView_Click"
+                                    ToolTip="Back to 100%, scrolled to the top-left, and clear any selection"
+                                    AutomationProperties.AutomationId="ResetGraphViewButton"/>
+                            <TextBlock Text="Ctrl + mouse wheel also zooms" Margin="12,0,0,0" VerticalAlignment="Center"
+                                       Style="{StaticResource SecondaryTextStyle}" FontSize="10.5"/>
                         </StackPanel>
                     </StackPanel>
                     <!-- Santosh, 2026-08-27: "we can adjust the size... that is not working." The zoom
@@ -99,11 +102,15 @@
                          and clipped anything the scale-up pushed past it, making zooming in above 100%
                          look like it did nothing. LayoutTransform participates in the actual layout
                          pass, so the ScrollViewer now sees (and can scroll to) the real scaled size. -->
-                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                        <Grid x:Name="GraphCanvasRoot" Width="380" Height="300" AutomationProperties.AutomationId="CorrelationFlowGraphCanvas"
+                    <ScrollViewer x:Name="GraphScroll" MinHeight="260" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                                  SizeChanged="GraphScroll_SizeChanged" PreviewMouseWheel="GraphScroll_PreviewMouseWheel">
+                        <Grid x:Name="GraphCanvasRoot" Width="380" Height="300" VerticalAlignment="Top" AutomationProperties.AutomationId="CorrelationFlowGraphCanvas"
                               AutomationProperties.Name="Live endpoint connection flow graph">
                             <Grid.LayoutTransform>
-                                <ScaleTransform ScaleX="{Binding GraphZoom}" ScaleY="{Binding GraphZoom}"/>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="FitScale" ScaleX="1" ScaleY="1"/>
+                                    <ScaleTransform ScaleX="{Binding GraphZoom}" ScaleY="{Binding GraphZoom}"/>
+                                </TransformGroup>
                             </Grid.LayoutTransform>
                             <!-- Edges drawn first so node visuals sit on top of each line's endpoint stub.
                                  FlowEdgeControl (Controls/FlowEdgeControl.xaml.cs) owns its own entrance
@@ -142,17 +149,17 @@
                                         <Button Width="{Binding Size}" Height="{Binding Size}" Command="{Binding SelectCommand}"
                                                 Opacity="{Binding DisplayOpacity}" Cursor="Hand" Background="Transparent"
                                                 BorderThickness="0" Padding="0" FocusVisualStyle="{x:Null}"
-                                                ToolTip="{Binding Label}"
+                                                ToolTip="{Binding TooltipText}" MouseEnter="Node_MouseEnter" MouseLeave="Node_MouseLeave"
                                                 AutomationProperties.Name="{Binding Label, StringFormat=Endpoint flow node: {0}. Click to filter incidents to this endpoint.}">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border x:Name="NodeBorder" CornerRadius="36"
+                                                    <Border x:Name="NodeBorder" CornerRadius="40"
                                                             Background="{StaticResource PanelBg2Brush}"
                                                             BorderBrush="{StaticResource AccentBrush}" BorderThickness="2">
                                                         <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                            <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="11" TextWrapping="Wrap" TextAlignment="Center" Width="58"/>
+                                                            <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" Width="66"/>
                                                             <Ellipse Width="7" Height="7" Margin="0,3,0,0" Fill="{Binding DotBrush}"/>
-                                                            <TextBlock Text="{Binding RecordsSeenText}" HorizontalAlignment="Center" FontSize="8.5"
+                                                            <TextBlock Text="{Binding RecordsSeenText}" HorizontalAlignment="Center" FontSize="10"
                                                                        Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
                                                         </StackPanel>
                                                     </Border>

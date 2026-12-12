@@ -10,7 +10,6 @@ Verifies that the upgraded cleanup_old_evidence():
 import json
 import os
 import time
-import pytest
 
 from watcher.investigation import cleanup_old_evidence
 

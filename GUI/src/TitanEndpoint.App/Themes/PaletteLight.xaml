@@ -39,6 +39,31 @@
     <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}"/>
     <SolidColorBrush x:Key="CriticalBrush" Color="{StaticResource CriticalColor}"/>
 
+    <!-- Light-mode counterpart to Palette.xaml's notability tints — same keys, same source colors,
+         slightly higher opacity because a light surface needs a bit more fill to read at a glance. -->
+    <SolidColorBrush x:Key="NotabilityRoutineBrush" Color="{StaticResource HealthyColor}" Opacity="0.07"/>
+    <SolidColorBrush x:Key="NotabilityNoticeBrush" Color="{StaticResource WarningColor}" Opacity="0.20"/>
+    <SolidColorBrush x:Key="NotabilityStandsOutBrush" Color="{StaticResource CriticalColor}" Opacity="0.26"/>
+
+    <!-- Known-rule tints (Sigma / Wazuh / imported packs = violet, OpenCTI intel = teal). Their own hue,
+         never orange/red, so a community-rule match reads as "context" and not as an alarm. A card that is
+         BOTH notable (orange) or stands out (red) AND a rule match gets a violet-to-orange/red blend.
+         All pale: primary text stays fully readable on top. -->
+    <Color x:Key="KnownRuleColor">#FF8E6CEF</Color>
+    <Color x:Key="IntelRuleColor">#FF1FA3A3</Color>
+    <SolidColorBrush x:Key="KnownRuleAccentBrush" Color="{StaticResource KnownRuleColor}"/>
+    <SolidColorBrush x:Key="IntelRuleAccentBrush" Color="{StaticResource IntelRuleColor}"/>
+    <SolidColorBrush x:Key="KnownRuleBrush" Color="{StaticResource KnownRuleColor}" Opacity="0.20"/>
+    <SolidColorBrush x:Key="IntelRuleBrush" Color="{StaticResource IntelRuleColor}" Opacity="0.20"/>
+    <LinearGradientBrush x:Key="KnownRuleNotableBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#388E6CEF" Offset="0"/>
+        <GradientStop Color="#38E3A93B" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="KnownRuleStandsOutBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#388E6CEF" Offset="0"/>
+        <GradientStop Color="#38E0473D" Offset="1"/>
+    </LinearGradientBrush>
+
     <!-- Light equivalents of Palette.xaml's hover/alternating-row colors: subtle light-gray tints
          instead of dark speckles, same role (DataGridRow/ListBoxItem hover, DataGrid zebra rows). -->
     <Color x:Key="HoverBgColor">#FFE4E4E9</Color>

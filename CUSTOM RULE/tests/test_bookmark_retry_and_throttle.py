@@ -76,3 +76,47 @@ def test_advance_throttles_logging_when_permanently_failing(tmp_path, monkeypatc
     # Only the 1st and 100th (of 150) should have logged -- not all 150.
     assert len(warnings) == 2
     assert EventBookmark._fail_counts["TestChannel"] == 150
+
+
+def test_advance_debounces_disk_writes_and_flush_persists_latest(tmp_path, monkeypatch):
+    """A burst of events writes the bookmark file once, not once per event;
+    flush() (collector stop) then persists the latest in-memory position."""
+    monkeypatch.setenv("WATCHER_DATA_DIR", str(tmp_path))
+    bookmark = EventBookmark("TestChannel", _FakeApi())
+
+    real_replace = os.replace
+    writes = {"n": 0}
+
+    def counting_replace(src, dst):
+        writes["n"] += 1
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", counting_replace)
+    for _ in range(500):
+        bookmark.advance(object())
+    assert writes["n"] == 1          # first event saved at once, the rest debounced
+    assert bookmark.path.exists()
+
+    bookmark.flush()
+    assert writes["n"] == 2          # latest position persisted on stop
+    bookmark.flush()
+    assert writes["n"] == 2          # nothing new -> no extra write
+
+
+def test_advance_saves_again_after_interval(tmp_path, monkeypatch):
+    monkeypatch.setenv("WATCHER_DATA_DIR", str(tmp_path))
+    import watcher.bookmarks as bm
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(bm.time, "monotonic", lambda: clock["t"])
+    bookmark = EventBookmark("TestChannel", _FakeApi())
+    real_replace = os.replace
+    writes = {"n": 0}
+    monkeypatch.setattr(os, "replace", lambda s, d: (writes.__setitem__("n", writes["n"] + 1), real_replace(s, d))[1])
+
+    bookmark.advance(object())
+    clock["t"] += bm._SAVE_INTERVAL_S - 0.1
+    bookmark.advance(object())
+    assert writes["n"] == 1
+    clock["t"] += 0.2
+    bookmark.advance(object())
+    assert writes["n"] == 2

@@ -53,6 +53,7 @@ public static class NavigationTests
         new("Alerts & Evidence", "Alerts and Evidence", null, StableAutomationIds: new[] { "AlertsGrid", "LoadOlderAlertsButton" }),
         // Includes the bounded history Search/Export/Cancel controls added to the endpoint rows.
         new("Unified Logs", "Unified Logs", 17),
+        new("Ask TITAN", "Ask TITAN", null, StableAutomationIds: new[] { "LogSearchQuestionTextBox", "LogSearchAskButton" }),
         new("System Health", "System Health", 4),
         new("Settings", "Settings", 8),
     };

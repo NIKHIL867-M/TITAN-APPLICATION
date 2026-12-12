@@ -4,6 +4,8 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using TitanEndpoint.App.Common;
 using TitanEndpoint.Core.Config;
+using TitanEndpoint.Core.CustomRule;
+using TitanEndpoint.Core.Evidence;
 using TitanEndpoint.Core.Json;
 
 namespace TitanEndpoint.App.ViewModels;
@@ -106,6 +108,14 @@ public sealed class CorrelationGraphViewModel : ViewModelBase
     /// <summary>Round 23: a single clicked node narrows the incident list the same way a clicked
     /// pair already did -- mutually exclusive with _pairFilter, never both set at once.</summary>
     private string? _endpointFilter;
+    /// <summary>Mouse-over preview: lights up a node's links without changing the real selection.</summary>
+    private string? _hoverKey;
+    public void HoverEndpoint(string? endpointKey)
+    {
+        if (_hoverKey == endpointKey) return;
+        _hoverKey = endpointKey;
+        ApplyFilterVisuals();
+    }
     private long _lastSeq = -1;
     private long _totalConnections;
     private readonly DispatcherTimer _timer;
@@ -172,23 +182,24 @@ public sealed class CorrelationGraphViewModel : ViewModelBase
     /// it just runs every Tick rather than needing to be threaded into every mutation site.</summary>
     private void ApplyFilterVisuals()
     {
-        var filterActive = _pairFilter is not null || _endpointFilter is not null;
+        var focusEndpoint = _endpointFilter ?? (_pairFilter is null ? _hoverKey : null);
+        var filterActive = _pairFilter is not null || focusEndpoint is not null;
         var directTargets = new HashSet<string>();
         if (_pairFilter is not null) foreach (var k in _pairFilter.Split('|')) directTargets.Add(k);
-        if (_endpointFilter is not null) directTargets.Add(_endpointFilter);
+        if (focusEndpoint is not null) directTargets.Add(focusEndpoint);
 
         var neighborhood = new HashSet<string>(directTargets);
         foreach (var edge in Edges)
         {
             var edgeKeys = edge.PairKey.Split('|');
             var matches = _pairFilter is not null ? edge.PairKey == _pairFilter
-                : _endpointFilter is not null && edgeKeys.Contains(_endpointFilter);
+                : focusEndpoint is not null && edgeKeys.Contains(focusEndpoint);
             edge.IsDimmed = filterActive && !matches;
             if (matches) foreach (var k in edgeKeys) neighborhood.Add(k);
         }
         foreach (var node in Nodes)
         {
-            node.IsSelected = directTargets.Contains(node.Key);
+            node.IsSelected = (_pairFilter is not null || _endpointFilter is not null) && directTargets.Contains(node.Key);
             node.IsDimmed = filterActive && !neighborhood.Contains(node.Key);
         }
     }
@@ -418,7 +429,12 @@ public sealed class CorrelationGraphViewModel : ViewModelBase
         {
             var nodeA = Nodes.First(n => n.Key == (ordered ? rawA : rawB));
             var nodeB = Nodes.First(n => n.Key == (ordered ? rawB : rawA));
-            edge = new FlowEdgeViewModel(nodeA.X, nodeA.Y, nodeB.X, nodeB.Y, labelA, labelB, pairKey, SelectPair);
+            // Stop each line at the node's border so it never runs through a node's label or dot.
+            var dx = nodeB.X - nodeA.X; var dy = nodeB.Y - nodeA.Y;
+            var len = Math.Max(1, Math.Sqrt(dx * dx + dy * dy));
+            var trim = nodeA.Size / 2 + 1;
+            edge = new FlowEdgeViewModel(nodeA.X + dx / len * trim, nodeA.Y + dy / len * trim,
+                                         nodeB.X - dx / len * trim, nodeB.Y - dy / len * trim, labelA, labelB, pairKey, SelectPair);
             _edgeByPairKey[pairKey] = edge;
             Edges.Add(edge);
         }
@@ -477,7 +493,7 @@ public sealed class CorrelationGraphViewModel : ViewModelBase
 /// source in the data flow it describes.</summary>
 public sealed class FlowNodeViewModel : ViewModelBase
 {
-    private const double VisualSize = 72;
+    private const double VisualSize = 80;
 
     public string Key { get; }
     public string Label { get; }
@@ -497,7 +513,7 @@ public sealed class FlowNodeViewModel : ViewModelBase
     public bool IsLive
     {
         get => _isLive;
-        set { if (SetField(ref _isLive, value)) OnPropertyChanged(nameof(DotBrush)); }
+        set { if (SetField(ref _isLive, value)) { OnPropertyChanged(nameof(DotBrush)); OnPropertyChanged(nameof(TooltipText)); } }
     }
     public Brush DotBrush => IsLive ? ThemeBrushes.Healthy : ThemeBrushes.Disabled;
 
@@ -508,9 +524,10 @@ public sealed class FlowNodeViewModel : ViewModelBase
     public long RecordsSeen
     {
         get => _recordsSeen;
-        set { if (SetField(ref _recordsSeen, value)) OnPropertyChanged(nameof(RecordsSeenText)); }
+        set { if (SetField(ref _recordsSeen, value)) { OnPropertyChanged(nameof(RecordsSeenText)); OnPropertyChanged(nameof(TooltipText)); } }
     }
     public string RecordsSeenText => RecordsSeen > 0 ? RecordsSeen.ToString("N0") : "—";
+    public string TooltipText => $"{Label}\n{(IsLive ? "Live" : "Not live")} · {RecordsSeen:N0} record(s) seen\nHover: preview its links · Click: filter incidents to it (click again to clear)";
 
     private bool _isSelected;
     /// <summary>True only for a node that was directly clicked (not merely a neighbor of one).</summary>
@@ -609,7 +626,7 @@ public sealed class FlowEdgeViewModel : ViewModelBase
 /// visual language as the main Correlation page's proven Chain View tab. DisplaySegments is capped
 /// (RAM/rendering bound) but every summary field below is computed from the FULL member set, never
 /// just the capped/displayed subset -- a huge incident never under-reports its own real scope.</summary>
-public sealed class IncidentViewModel
+public sealed class IncidentViewModel : ViewModelBase
 {
     public long GroupId { get; }
     public string IncidentText => $"INC-{GroupId}";
@@ -637,9 +654,27 @@ public sealed class IncidentViewModel
     public string HeaderText => $"{Time}  {IncidentText}  —  {EndpointPathText}";
     public string CommonSummaryText => $"{CommonProcessesText}  |  PID(s): {CommonPidsText}  |  {TimeSpanText}  |  {TotalEventsText} real event(s) across {TotalMemberCount} endpoint record(s)";
 
+    /// <summary>Santosh: "check any one incident from the correlated logs... not only fingerprint,
+    /// we will also check other stuff" -- real MalwareBazaar + VirusTotal lookups for this specific
+    /// incident's own real observables (file SHA-256 hashes, destination IPs), extracted from the
+    /// same verified/embedded evidence content CorrelationMemberViewModel.OpenEvidenceCommand already
+    /// resolves per member -- no second copy of the raw data, no guessed fields.</summary>
+    public RelayCommand CheckOnlineCommand { get; }
+
+    private bool _isCheckingOnline;
+    public bool IsCheckingOnline { get => _isCheckingOnline; private set => SetField(ref _isCheckingOnline, value); }
+
+    private string _onlineCheckResultText = "";
+    public string OnlineCheckResultText { get => _onlineCheckResultText; private set => SetField(ref _onlineCheckResultText, value); }
+
+    private readonly IReadOnlyList<CorrelationMemberViewModel> _allMembers;
+    private static CustomRuleApiClient? _sharedApiClient;
+
     public IncidentViewModel(long groupId, string time, IReadOnlyList<CorrelationMemberViewModel> allMembers,
         IReadOnlyList<string> edgeLabelsToNext, HashSet<string> pairKeys, HashSet<string> endpointKeys, int maxDisplayedSegments)
     {
+        _allMembers = allMembers;
+        CheckOnlineCommand = new RelayCommand(async () => await CheckOnlineAsync(), () => !IsCheckingOnline);
         GroupId = groupId;
         Time = time;
         PairKeys = pairKeys;
@@ -672,6 +707,112 @@ public sealed class IncidentViewModel
             segments.Add(new ChainSegmentViewModel(allMembers[i], isLast ? "" : edgeLabel, isLast));
         }
         Segments = segments;
+    }
+
+    private static CustomRuleApiClient ApiClient => _sharedApiClient ??=
+        new CustomRuleApiClient(App.Fleet.Settings.CustomRuleApiBaseUrl, App.Fleet.Settings.CustomRuleDataDirectory);
+
+    /// <summary>Resolves every member's real evidence content (same path OpenEvidenceCommand already
+    /// uses) and pulls out real SHA-256 hashes and destination IPs -- never guesses, never invents a
+    /// field; a member whose evidence can't be resolved just contributes nothing.</summary>
+    private (List<string> Hashes, List<string> Ips) ExtractObservables()
+    {
+        var hashes = new List<string>();
+        var ips = new List<string>();
+        foreach (var member in _allMembers)
+        {
+            // EvidenceResolver never actually constructs EmbeddedOnly (see its Fallback() helper) --
+            // every failure path still substitutes the real embedded raw_source into .Content while
+            // leaving .State as the failure reason (Expired/ReadFailed/etc). Gating on State here
+            // silently threw away real, usable embedded data every time live verification failed for
+            // any reason (log rotated, source dir unconfigured, ...) -- found live, 2026-10-03, by
+            // Santosh noticing a real destination IP visibly on screen that this button still
+            // reported as "no checkable observable." Only the two genuine no-data states skip.
+            var resolution = EvidenceResolver.Resolve(
+                new EvidenceReference(member.Endpoint, member.NativeRecordId, member.NativeSessionId,
+                    member.NativeSourceFile, member.NativeByteOffset, member.NativeContentHash, member.RawSource),
+                App.Fleet.Settings.Endpoints);
+            if (string.IsNullOrWhiteSpace(resolution.Content) || resolution.Content == "No embedded evidence copy is available.") continue;
+
+            try
+            {
+                using var doc = JsonDocument.Parse(resolution.Content);
+                var root = doc.RootElement;
+                foreach (var field in new[] { "current_sha256", "sha256" })
+                {
+                    if (root.TryGetProperty(field, out var h) && h.ValueKind == JsonValueKind.String)
+                    {
+                        var v = h.GetString();
+                        if (!string.IsNullOrWhiteSpace(v) && !hashes.Contains(v)) hashes.Add(v!);
+                    }
+                }
+                foreach (var field in new[] { "remote_ip", "packet_dst_ip", "dest_ip" })
+                {
+                    if (root.TryGetProperty(field, out var ip) && ip.ValueKind == JsonValueKind.String)
+                    {
+                        var v = ip.GetString();
+                        if (!string.IsNullOrWhiteSpace(v) && !ips.Contains(v) && v != "0.0.0.0") ips.Add(v!);
+                    }
+                }
+            }
+            catch (JsonException) { /* not parseable JSON -- skip, never guess */ }
+        }
+        return (hashes.Take(5).ToList(), ips.Take(5).ToList());
+    }
+
+    private async Task CheckOnlineAsync()
+    {
+        if (IsCheckingOnline) return;
+        IsCheckingOnline = true;
+        OnlineCheckResultText = "Extracting real observables from this incident...";
+        try
+        {
+            var (hashes, ips) = ExtractObservables();
+            if (hashes.Count == 0 && ips.Count == 0)
+            {
+                OnlineCheckResultText = "No checkable observable (file hash or destination IP) found in this incident's resolvable evidence.";
+                return;
+            }
+
+            OnlineCheckResultText = $"Checking {hashes.Count} hash(es) and {ips.Count} IP(s) against MalwareBazaar/VirusTotal...";
+            var result = await ApiClient.IncidentIntelCheckAsync(hashes, ips);
+
+            if (!result.Reachable)
+            {
+                OnlineCheckResultText = $"Custom Rule API is unreachable ({result.TransportError}).";
+                return;
+            }
+            if (!result.Success || result.Body is null)
+            {
+                OnlineCheckResultText = $"Lookup failed: {result.RawBody}";
+                return;
+            }
+
+            var lines = new List<string>();
+            if (result.Body.Value.TryGetProperty("results", out var results) && results.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var r in results.EnumerateArray())
+                {
+                    var observable = r.TryGetProperty("observable", out var o) ? o.GetString() : "?";
+                    var service = r.TryGetProperty("service", out var s) ? s.GetString() : "?";
+                    var configured = r.TryGetProperty("configured", out var c) && c.GetBoolean();
+                    if (!configured) { lines.Add($"{observable} [{service}]: not configured."); continue; }
+                    var error = r.TryGetProperty("error", out var e) ? e.GetString() : null;
+                    if (!string.IsNullOrEmpty(error)) { lines.Add($"{observable} [{service}]: {error}"); continue; }
+                    var verdict = r.TryGetProperty("verdict", out var v) ? v.GetString() : "";
+                    lines.Add($"{observable} [{service}]: {verdict}");
+                }
+            }
+            OnlineCheckResultText = string.Join("\n", lines);
+        }
+        catch (Exception ex)
+        {
+            OnlineCheckResultText = $"Unexpected error: {ex.Message}";
+        }
+        finally
+        {
+            IsCheckingOnline = false;
+        }
     }
 }
 

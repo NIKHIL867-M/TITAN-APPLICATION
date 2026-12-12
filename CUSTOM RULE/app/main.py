@@ -16,10 +16,12 @@ Endpoints:
 
 Middleware: security headers → CORS → rate limiter → body size gate → routes
 """
+import asyncio
 import logging
 import sys
 import os
 import hmac
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, HTTPException, Body
@@ -31,10 +33,13 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 
-from app.config import Settings, get_settings, set_settings
+from app.config import Settings, get_settings, set_settings, _maybe_load_dpapi_secrets
 from app.context_builder import build_context, EVENT_FIELD_TYPES, OPERATORS_BY_FIELD_TYPE, EVENT_COLLECTORS
 from app.injection_screener import screen
 from app.groq_client import parse_rule, discover_models, create_client, set_shared_client
+from app.log_search import gather_evidence
+from app.log_search_groq import ask_log_question
+from app.hash_lookup import check_malwarebazaar, check_virustotal, check_virustotal_ip
 from app.semantic_validator import validate_structure, validate_against_context
 from app.capability_checker import check_capabilities
 from app.rule_simulator import simulate
@@ -126,6 +131,19 @@ async def lifespan(app: FastAPI):
     """
     # Step 1: Validate settings
     try:
+        # FIX: this used to construct Settings() directly, which reads only
+        # .env/the real environment -- it never ran the DPAPI secret-store
+        # precedence step get_settings() normally applies first (see
+        # config.py's _maybe_load_dpapi_secrets). Harmless while GROQ_API_KEY
+        # still sat in plaintext .env, but once a key is migrated to the
+        # encrypted store and .env is blanked (the normal post-migration
+        # state), this left the live server validating against an EMPTY
+        # key instead of raising a clear startup error -- a silent, working
+        # -looking lifespan that only fails later, at the first real Groq
+        # call. Loading DPAPI secrets into the environment first, exactly
+        # like get_settings() already does, fixes this for GROQ_API_KEY and
+        # for the Log Search Assistant's two keys the same way.
+        _maybe_load_dpapi_secrets()
         settings = Settings()
         set_settings(settings)
         global _KNOWLEDGE
@@ -312,6 +330,22 @@ async def body_size_gate(request: Request, call_next):
 
 class ParseRuleRequest(BaseModel):
     rule_text: str = Field(..., max_length=12000, min_length=1)
+
+
+class LogSearchRequest(BaseModel):
+    question: str = Field(..., max_length=2000, min_length=1)
+
+
+_HASH_RE = re.compile(r"^[0-9a-fA-F]{32}$|^[0-9a-fA-F]{40}$|^[0-9a-fA-F]{64}$")
+
+
+class HashLookupRequest(BaseModel):
+    file_hash: str = Field(..., max_length=64, min_length=32)
+
+
+class IncidentIntelRequest(BaseModel):
+    hashes: list[str] = Field(default_factory=list, max_length=5)
+    ips: list[str] = Field(default_factory=list, max_length=5)
 
 
 class ApproveRequest(BaseModel):
@@ -747,6 +781,138 @@ async def parse_rule_endpoint(request: Request, body: ParseRuleRequest = Body(..
             "model_used": result.model_used,
         },
     }
+
+
+@app.post("/api/log-search")
+@limiter.limit("10/minute")
+async def log_search_endpoint(request: Request, body: LogSearchRequest = Body(...)):
+    """
+    Ask TITAN: plain-English Q&A over this machine's OWN real log evidence.
+
+    1. Injection screening (same screener as /api/parse-rule — this is also
+       free text handed to an LLM, same risk class).
+    2. Gather real matching lines from the 6 endpoints' log directories
+       (runtime-manifest.json-driven, bounded).
+    3. Hand the question + evidence to Groq, grounded-answer-only prompt.
+    Never claims something happened unless the evidence actually shows it.
+    """
+    question = body.question.strip()
+
+    screen_result = screen(question)
+    if not screen_result.safe:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "blocked": True,
+                "flags": screen_result.flags,
+                "message": "Input blocked: high-confidence injection patterns detected.",
+            },
+        )
+
+    evidence = gather_evidence(question)
+    result = await ask_log_question(question, evidence)
+
+    if not result.success:
+        return JSONResponse(
+            status_code=503,
+            content={"success": False, "error": result.error},
+        )
+
+    return {
+        "success": True,
+        "answer": result.answer,
+        "key_used": result.key_used,
+        "model_used": result.model_used,
+        "components_scanned": evidence.components_scanned,
+        "components_with_matches": evidence.components_with_matches,
+        "total_matched_lines": evidence.total_matched_lines,
+        "used_recency_fallback": evidence.used_recency_fallback,
+        "injection_flags": screen_result.flags if screen_result.flags else [],
+    }
+
+
+@app.post("/api/hash-lookup")
+@limiter.limit("10/minute")
+async def hash_lookup_endpoint(request: Request, body: HashLookupRequest = Body(...)):
+    """
+    Real external threat-intel check for one file hash (MD5/SHA-1/SHA-256) —
+    queries MalwareBazaar (abuse.ch) and VirusTotal in parallel and returns
+    exactly what each real service said, including "not found" for a clean
+    file, which is the correct and expected answer most of the time.
+    """
+    file_hash = body.file_hash.strip()
+    if not _HASH_RE.match(file_hash):
+        raise HTTPException(status_code=400, detail="Not a valid MD5/SHA-1/SHA-256 hex hash.")
+
+    settings = get_settings()
+    mb_result, vt_result = await asyncio.gather(
+        check_malwarebazaar(file_hash, settings.malwarebazaar_auth_key),
+        check_virustotal(file_hash, settings.virustotal_api_key),
+    )
+
+    def _to_dict(r):
+        return {
+            "service": r.service,
+            "configured": r.configured,
+            "found": r.found,
+            "verdict": r.verdict,
+            "error": r.error,
+        }
+
+    return {
+        "hash": file_hash,
+        "results": [_to_dict(mb_result), _to_dict(vt_result)],
+    }
+
+
+@app.post("/api/incident-intel-check")
+@limiter.limit("10/minute")
+async def incident_intel_check_endpoint(request: Request, body: IncidentIntelRequest = Body(...)):
+    """
+    Real external threat-intel check for one correlated incident's own real
+    observables (file hashes + destination IPs) -- triggered by a human
+    clicking one incident, which already keeps volume well under the free
+    tiers' rate limits (bounded to 5 hashes + 5 IPs per call either way).
+    Calls are sequenced with a short pause between distinct VirusTotal
+    lookups rather than fired in parallel, out of respect for its free-tier
+    per-minute limit.
+    """
+    import ipaddress
+
+    settings = get_settings()
+    results: list[dict] = []
+
+    def _to_dict(observable: str, r) -> dict:
+        return {
+            "observable": observable,
+            "service": r.service,
+            "configured": r.configured,
+            "found": r.found,
+            "verdict": r.verdict,
+            "error": r.error,
+        }
+
+    for h in body.hashes[:5]:
+        h = h.strip()
+        if not _HASH_RE.match(h):
+            continue
+        mb_result = await check_malwarebazaar(h, settings.malwarebazaar_auth_key)
+        results.append(_to_dict(h, mb_result))
+        vt_result = await check_virustotal(h, settings.virustotal_api_key)
+        results.append(_to_dict(h, vt_result))
+        await asyncio.sleep(1)
+
+    for ip in body.ips[:5]:
+        ip = ip.strip()
+        try:
+            ipaddress.ip_address(ip)
+        except ValueError:
+            continue
+        vt_ip_result = await check_virustotal_ip(ip, settings.virustotal_api_key)
+        results.append(_to_dict(ip, vt_ip_result))
+        await asyncio.sleep(1)
+
+    return {"results": results}
 
 
 @app.post("/api/rules/approve")

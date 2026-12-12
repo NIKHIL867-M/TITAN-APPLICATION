@@ -1,0 +1,66 @@
+{"rules": [
+  {"id": "titan-file-exec-in-shared-folder", "title": "Program or script written to a shared, user-writable folder",
+   "level": "medium", "event_type": "file.create",
+   "description": "Executables and script files are rarely created in Users\\Public or ProgramData by normal use; malware stages payloads there because every user can write to them.",
+   "conditions": [{"field": "targetfilename", "op": "regex", "value": "\\\\(users\\\\public|programdata)\\\\.*\\.(exe|dll|scr|hta|vbs|vbe|js|jse|wsf|ps1|bat|cmd|com|pif|jar|msi)$"}],
+   "exclude": [{"field": "targetfilename", "op": "regex", "value": "\\\\programdata\\\\(microsoft|package cache|chocolatey|docker|nvidia|oracle|adobe|intel|dell|hp|mozilla|google|jetbrains)\\\\"}],
+   "tags": ["attack.execution", "attack.t1204.002", "attack.defense_evasion"]},
+
+  {"id": "titan-file-script-in-downloads", "title": "Script or launcher file saved to Downloads or Desktop",
+   "level": "medium", "event_type": "file.create",
+   "description": "Script and launcher types (hta, vbs, js, wsf, scr, bat, ps1...) arriving in a user's Downloads or Desktop are a common phishing delivery step.",
+   "conditions": [{"field": "targetfilename", "op": "regex", "value": "\\\\(downloads|desktop)\\\\[^\\\\]+\\.(hta|vbs|vbe|js|jse|wsf|scr|pif|com|bat|cmd|ps1|jar)$"}],
+   "tags": ["attack.initial_access", "attack.t1204.002", "attack.t1059"]},
+
+  {"id": "titan-file-startup-folder-drop", "title": "Program or script placed in the Startup folder (runs at every logon)",
+   "level": "high", "event_type": "file.create",
+   "description": "Anything in the Startup folder runs each time the user logs on, which is a standard persistence method.",
+   "conditions": [{"field": "targetfilename", "op": "contains", "value": "\\start menu\\programs\\startup\\"},
+                  {"field": "targetfilename", "op": "regex", "value": "\\.(exe|bat|cmd|vbs|vbe|js|jse|wsf|ps1|hta|lnk|scr|dll|com)$"}],
+   "tags": ["attack.persistence", "attack.t1547.001"]},
+
+  {"id": "titan-file-system-name-wrong-place", "title": "File named like a Windows system program created outside the Windows folder",
+   "level": "high", "event_type": "file.create",
+   "description": "svchost.exe, lsass.exe and similar only legitimately live under the Windows folder; a copy elsewhere is a classic disguise.",
+   "conditions": [{"field": "targetfilename", "op": "regex", "value": "\\\\(svchost|lsass|csrss|winlogon|services|smss|wininit|taskhostw|spoolsv|conhost|dllhost|explorer)\\.exe$"}],
+   "exclude": [{"field": "targetfilename", "op": "regex", "value": "\\\\(windows|windows\\.old|\\$windows\\.~bt|\\$windows\\.~ws)\\\\"}],
+   "tags": ["attack.defense_evasion", "attack.t1036.005"]},
+
+  {"id": "titan-file-credential-dump-name", "title": "File that looks like a credential dump (lsass dump, ntds.dit copy or registry hive copy)",
+   "level": "high", "event_type": "file.create",
+   "description": "Memory dumps of lsass, copies of the Active Directory database and saved SAM/SECURITY hives are how attackers take password hashes offline.",
+   "conditions": [{"field": "targetfilename", "op": "regex", "value": "(\\\\[^\\\\]*lsass[^\\\\]*\\.(dmp|dump|bin|zip)$)|(\\\\ntds[^\\\\]*\\.dit$)|(\\\\(sam|security|system)\\.(save|hiv|bak|copy|backup)$)"}],
+   "exclude": [{"field": "targetfilename", "op": "contains", "value": "\\windows\\ntds\\"}],
+   "tags": ["attack.credential_access", "attack.t1003"]},
+
+  {"id": "titan-file-ransom-note", "title": "File that looks like a ransomware note",
+   "level": "high", "event_type": "file.create",
+   "description": "Ransomware leaves a note (HOW_TO_RECOVER_FILES, README_TO_DECRYPT, ...) in every folder it encrypts.",
+   "conditions": [{"field": "targetfilename", "op": "regex", "value": "\\\\[^\\\\]*(how[_ -]?to[_ -]?(recover|decrypt|restore|unlock)|read[_ -]?me[_ -]?(to[_ -]?)?(decrypt|recover|restore)|(decrypt|recover|restore)[_ -]?(your|my|all)?[_ -]?files|ransom|files[_ -]?(are[_ -]?)?encrypted|unlock[_ -]?files)[^\\\\]*\\.(txt|html|htm|hta|url|png|bmp)$"}],
+   "tags": ["attack.impact", "attack.t1486"]},
+
+  {"id": "titan-file-ransomware-extension", "title": "File created with a known ransomware extension",
+   "level": "high", "event_type": "file.create",
+   "description": "Extensions such as .locked, .lockbit, .wncry or .encrypted are appended to files by ransomware after encryption.",
+   "conditions": [{"field": "targetfilename", "op": "regex", "value": "\\.(locked|lockbit|wncry|wcry|wnry|ryk|conti|locky|cerber|akira|royal|zepto|crypted|encrypted)$"}],
+   "tags": ["attack.impact", "attack.t1486"]},
+
+  {"id": "titan-file-hidden-program", "title": "Hidden-style program or script (file name starts with a dot) created",
+   "level": "medium", "event_type": "file.create",
+   "description": "Names starting with a dot are meant to be overlooked; legitimate programs do not normally install executables this way.",
+   "conditions": [{"field": "targetfilename", "op": "regex", "value": "\\\\\\.[^\\\\.][^\\\\]*\\.(exe|dll|scr|bat|ps1|vbs|js)$"}],
+   "tags": ["attack.defense_evasion", "attack.t1564.001"]},
+
+  {"id": "titan-file-av-test-file", "title": "Antivirus test file (EICAR) written",
+   "level": "medium", "event_type": "file.create",
+   "description": "The EICAR test string is harmless but is written by people (and attack simulations) to check whether antivirus reacts.",
+   "conditions": [{"field": "targetfilename", "op": "regex", "value": "\\\\[^\\\\]*eicar[^\\\\]*$"}],
+   "tags": ["attack.t1204.002"]},
+
+  {"id": "titan-file-office-or-script-host-drops-program", "title": "Office app or script host wrote an executable file",
+   "level": "high", "event_type": "file.create",
+   "description": "Word, Excel, Outlook, wscript, cscript and mshta have no normal reason to create executables; this is how documents and scripts drop malware.",
+   "conditions": [{"field": "image", "op": "regex", "value": "\\\\(winword|excel|powerpnt|outlook|wscript|cscript|mshta)\\.exe$"},
+                  {"field": "targetfilename", "op": "regex", "value": "\\.(exe|dll|scr|com|pif|hta)$"}],
+   "tags": ["attack.execution", "attack.t1204.002", "attack.t1105"]}
+]}

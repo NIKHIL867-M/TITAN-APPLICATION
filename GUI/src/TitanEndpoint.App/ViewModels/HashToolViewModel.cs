@@ -1,6 +1,8 @@
 using System.IO;
 using System.Security.Cryptography;
+using System.Text.Json;
 using TitanEndpoint.App.Common;
+using TitanEndpoint.Core.CustomRule;
 using TitanEndpoint.Core.FileIntegrity;
 
 namespace TitanEndpoint.App.ViewModels;
@@ -38,13 +40,29 @@ public sealed class HashToolViewModel : ViewModelBase
     public RelayCommand CopyCommand { get; }
     public RelayCommand ApproveBaselineCommand { get; }
 
+    /// <summary>Santosh: "take my logs and use it in abuse.ch or some other related website and
+    /// find something" -- real external threat-intel check on this real SHA-256, via MalwareBazaar
+    /// (abuse.ch) + VirusTotal, both queried server-side through CUSTOM RULE (their API keys never
+    /// touch this GUI process). A clean file correctly coming back "not found" on both is the
+    /// expected, honest result -- this never manufactures a hit that isn't real.</summary>
+    public RelayCommand CheckOnlineCommand { get; }
+
+    private bool _isCheckingOnline;
+    public bool IsCheckingOnline { get => _isCheckingOnline; private set => SetField(ref _isCheckingOnline, value); }
+
+    private string _onlineCheckResult = "";
+    public string OnlineCheckResult { get => _onlineCheckResult; private set => SetField(ref _onlineCheckResult, value); }
+
     private readonly FileBaselineStore _baselineStore = new();
+    private readonly CustomRuleApiClient _apiClient;
     private CancellationTokenSource? _cts;
     private long _sizeAtHashTime;
     private DateTime _lastWriteAtHashTime;
 
     public HashToolViewModel()
     {
+        _apiClient = new CustomRuleApiClient(App.Fleet.Settings.CustomRuleApiBaseUrl, App.Fleet.Settings.CustomRuleDataDirectory);
+
         CancelCommand = new RelayCommand(() => _cts?.Cancel(), () => IsBusy);
         CopyCommand = new RelayCommand(() =>
         {
@@ -53,6 +71,58 @@ public sealed class HashToolViewModel : ViewModelBase
         }, () => !string.IsNullOrEmpty(HashResult));
         ApproveBaselineCommand = new RelayCommand(ApproveBaseline,
             () => !string.IsNullOrEmpty(HashResult) && !IsBusy && !WasUnstableDuringHash);
+        CheckOnlineCommand = new RelayCommand(async () => await CheckOnlineAsync(),
+            () => !string.IsNullOrEmpty(HashResult) && !IsCheckingOnline);
+    }
+
+    private async Task CheckOnlineAsync()
+    {
+        if (string.IsNullOrEmpty(HashResult) || IsCheckingOnline) return;
+        IsCheckingOnline = true;
+        OnlineCheckResult = "Checking MalwareBazaar and VirusTotal...";
+        try
+        {
+            var result = await _apiClient.HashLookupAsync(HashResult);
+            if (!result.Reachable)
+            {
+                OnlineCheckResult = $"Custom Rule API is unreachable ({result.TransportError}). Start TITAN's Custom Rule service first.";
+                return;
+            }
+            if (!result.Success || result.Body is null)
+            {
+                var err = result.Body?.TryGetProperty("detail", out var d) == true ? d.GetString() : result.RawBody;
+                OnlineCheckResult = $"Lookup failed: {err}";
+                return;
+            }
+
+            var lines = new List<string>();
+            if (result.Body.Value.TryGetProperty("results", out var results) && results.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var r in results.EnumerateArray())
+                {
+                    var service = r.TryGetProperty("service", out var s) ? s.GetString() : "?";
+                    var configured = r.TryGetProperty("configured", out var c) && c.GetBoolean();
+                    if (!configured)
+                    {
+                        lines.Add($"{service}: not configured (no API key set).");
+                        continue;
+                    }
+                    var error = r.TryGetProperty("error", out var e) ? e.GetString() : null;
+                    if (!string.IsNullOrEmpty(error)) { lines.Add($"{service}: {error}"); continue; }
+                    var verdict = r.TryGetProperty("verdict", out var v) ? v.GetString() : "";
+                    lines.Add($"{service}: {verdict}");
+                }
+            }
+            OnlineCheckResult = string.Join("\n", lines);
+        }
+        catch (Exception ex)
+        {
+            OnlineCheckResult = $"Unexpected error: {ex.Message}";
+        }
+        finally
+        {
+            IsCheckingOnline = false;
+        }
     }
 
     public async void HashFile(string path)

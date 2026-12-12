@@ -61,6 +61,8 @@ def fire_alert(
     evidence_path: Path | None,
     alerts_file: Path,
     dry_run: bool = False,
+    notify: bool = True,
+    extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     Record an alert and fire a Windows toast. Dry-run only suppresses
@@ -94,10 +96,15 @@ def fire_alert(
         "evidence_path": str(evidence_path) if evidence_path else None,
         "dry_run": dry_run,
     }
+    if extra:
+        # Extra context (e.g. which rule pack matched); never overrides the core fields above.
+        record.update({k: v for k, v in extra.items() if k not in record})
     _append_alert(record, alerts_file)
 
     # ── Toast notification ────────────────────────────────────────
-    if ALWAYS_NOTIFY_IN_DRY_RUN or not dry_run:
+    if not notify:
+        logger.debug("Quiet alert (no toast): %s", rule_text)
+    elif ALWAYS_NOTIFY_IN_DRY_RUN or not dry_run:
         _send_toast(
             rule_text=rule_text or "Detection Rule",
             severity=severity,

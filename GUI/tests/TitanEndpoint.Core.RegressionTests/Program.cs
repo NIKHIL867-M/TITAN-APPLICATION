@@ -335,6 +335,39 @@ finally
     }
 }
 
+// KnownRuleHitIndex: exact join by native record identity, whole lines only, rotation, numeric Wazuh level.
+{
+    var hitRoot = Path.Combine(Path.GetTempPath(), "titan_hits_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(hitRoot);
+    try
+    {
+        var hitFile = Path.Combine(hitRoot, "known_rule_hits.jsonl");
+        var index = new KnownRuleHitIndex(hitRoot);
+        Check(index.Poll().Count == 0, "KnownRuleHitIndex: missing file is no error");
+        const string sigma = "{\"rule_id\":\"sigma:a\",\"source\":\"sigma\",\"title\":\"Certutil download\",\"level\":\"high\"," +
+                             "\"tags\":[\"attack.t1105\"],\"match_key\":{\"session_id\":\"process-1-2\",\"record_id\":163,\"content_hash\":\"abc\"}}";
+        const string wazuhPartial = "{\"rule_id\":\"wazuh:92052\",\"source\":\"wazuh\",\"title\":\"W\",\"level\":12,\"rescued_from_drop\":true," +
+                                    "\"match_key\":{\"session_id\":\"file-9-9\",\"record_id\":\"7\"}}";
+        File.WriteAllText(hitFile, sigma + "\n" + wazuhPartial);
+        var added = index.Poll();
+        var hit = index.For("process-1-2", 163, null);
+        Check(added.Count == 2 && hit.Count == 1 && hit[0].Mitre == "T1105" && index.For(null, 0, "abc").Count == 1,
+            "KnownRuleHitIndex: joins by session+record and by content hash");
+        Check(index.For("file-9-9", 7, null).Count == 0, "KnownRuleHitIndex: a half-written line waits for the next poll");
+        File.AppendAllText(hitFile, "\n");
+        index.Poll();
+        var w = index.For("file-9-9", 7, null);
+        Check(w.Count == 1 && w[0].Level == "12" && w[0].RescuedFromDrop, "KnownRuleHitIndex: numeric level, string record id, rescued flag");
+        File.WriteAllText(hitFile, sigma.Replace("process-1-2", "process-3-4") + "\n");   // rotated: smaller file
+        index.Poll();
+        Check(index.For("process-3-4", 163, null).Count == 1, "KnownRuleHitIndex: reads a rotated file from the start");
+    }
+    finally
+    {
+        try { Directory.Delete(hitRoot, recursive: true); } catch { }
+    }
+}
+
 if (failures.Count != 0)
 {
     Console.Error.WriteLine($"{failures.Count} regression test(s) failed: {string.Join(", ", failures)}");

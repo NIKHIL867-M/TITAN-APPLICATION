@@ -191,6 +191,8 @@ namespace titan {
         bool         signature_valid{ false };
         std::wstring signature_signer;
         std::wstring signature_thumbprint;
+        std::wstring original_file_name;   // from the image's version resource
+        std::string  image_sha256;         // SHA-256 of the image file (hex)
 
         // ---- Stage 4: fork / thread summary ---------------------------------
         uint32_t                  child_count{ 0 };
@@ -251,8 +253,6 @@ namespace titan {
     // MAIN EVENT CLASS
     // ============================================================================
 
-    class EventBuilder;
-
     class Event {
     public:
         Event() = default;
@@ -268,10 +268,6 @@ namespace titan {
         // Static factory methods
         // ------------------------------------------------------------------
         static Event CreateProcessEvent(const ProcessInfo& info, EventSource source);
-        static Event CreateNetworkEvent(const NetworkInfo& info, EventSource source);
-        static Event CreateFileEvent(const FileInfo& info, EventSource source);
-        static Event CreateRegistryEvent(const RegistryInfo& info, EventSource source);
-        static Event CreateThreadEvent(const ThreadInfo& info, EventSource source);
         static Event CreateCompressEvent(const CompressSummary& summary);
 
         // FIX: factory that creates a ProcessStop event from a ProcessInfo
@@ -290,10 +286,6 @@ namespace titan {
         }
 
         const ProcessInfo* GetProcessInfo()  const noexcept;
-        const NetworkInfo* GetNetworkInfo()  const noexcept;
-        const FileInfo* GetFileInfo()     const noexcept;
-        const RegistryInfo* GetRegistryInfo() const noexcept;
-        const ThreadInfo* GetThreadInfo()   const noexcept;
 
         // ------------------------------------------------------------------
         // V3 filter-enriched data
@@ -310,11 +302,6 @@ namespace titan {
         std::string  ForwardJson()  const;
         std::string  CompressJson() const;
         std::string  ToJson()       const;
-        std::wstring ToJsonW()      const;
-
-        const CompressSummary* GetCompressSummary() const noexcept {
-            return compress_.has_value() ? &compress_.value() : nullptr;
-        }
 
     private:
         EventType   type_{ EventType::Unknown };
@@ -334,40 +321,6 @@ namespace titan {
         std::optional<CompressSummary> compress_;
 
         Event(EventType type, EventSource source);
-
-        friend class EventBuilder;
-    };
-
-    // ============================================================================
-    // EVENT BUILDER
-    // ============================================================================
-
-    class EventBuilder {
-    public:
-        static EventBuilder Process(EventSource source);
-        static EventBuilder Network(EventSource source);
-        static EventBuilder File(EventSource source);
-        static EventBuilder Registry(EventSource source);
-        static EventBuilder Thread(EventSource source);
-
-        EventBuilder& Pid(DWORD pid);
-        EventBuilder& ParentPid(DWORD pid);
-        EventBuilder& RealParentPid(DWORD pid);
-        EventBuilder& ImagePath(std::wstring path);
-        EventBuilder& CommandLine(std::wstring cmd);
-        EventBuilder& User(std::wstring user, std::wstring sid);
-        EventBuilder& Token(TokenElevation elevation, IntegrityLevel integrity);
-
-        EventBuilder& LocalEndpoint(const std::string& addr, USHORT port);
-        EventBuilder& RemoteEndpoint(const std::string& addr, USHORT port);
-        EventBuilder& Protocol(bool tcp, bool ipv6);
-        EventBuilder& DnsInfo(std::wstring query, std::wstring answer);
-
-        Event Build();
-
-    private:
-        explicit EventBuilder(EventType type, EventSource source);
-        Event event_;
     };
 
     // ============================================================================
@@ -377,11 +330,9 @@ namespace titan {
     namespace utils {
 
         std::string EventTypeToString(EventType type);
-        std::string EventSourceToString(EventSource source);
         std::string TokenElevationToString(TokenElevation elevation);
         std::string IntegrityToString(IntegrityLevel integrity);
         std::string LocationTypeToString(LocationType loc);
-        std::string FilterDecisionToString(FilterDecision decision);
 
         std::wstring DevicePathToDrivePath(const std::wstring& device_path);
         IntegrityLevel GetIntegrityFromToken(HANDLE hToken);

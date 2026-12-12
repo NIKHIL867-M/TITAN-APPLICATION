@@ -127,6 +127,15 @@ void TestDurableTailCheckpoint()
     {
         LogTailer restarted(root.wstring(), "titan_", state.wstring(), true);
         Check(restarted.ReadNewLines().empty(), "clean restart does not replay committed logs");
+        Check(!restarted.HasBacklog(), "no backlog reported when caught up");
+        {
+            std::ofstream out(log, std::ios::app);
+            for (int i = 0; i < 200; ++i) out << "{\"burst\":" << i << "}\n";
+        }
+        size_t total = restarted.ReadNewLines(256).size();
+        Check(restarted.HasBacklog(), "a read that fills its byte budget reports backlog");
+        while (restarted.HasBacklog()) total += restarted.ReadNewLines(256).size();
+        Check(total == 200, "draining the backlog in budget-sized reads loses nothing");
     }
     std::filesystem::remove_all(root, ec);
 }

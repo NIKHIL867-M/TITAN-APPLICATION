@@ -89,6 +89,16 @@
                             AutomationProperties.Name="Save hash as baseline" AutomationProperties.AutomationId="SaveHashBaselineButton"/>
                     <TextBlock Text="Approving stores this SHA-256 with stable file identity, size and timestamp. The baseline store is atomically saved and authenticated by a per-user DPAPI-protected key. Replacing an existing baseline requires confirmation."
                                Style="{StaticResource SecondaryTextStyle}" FontSize="10" TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                    <Button Content="Check Online (MalwareBazaar + VirusTotal)" Command="{Binding CheckOnlineCommand}"
+                            HorizontalAlignment="Left" Margin="0,14,0,0"
+                            AutomationProperties.Name="Check this hash against MalwareBazaar and VirusTotal"
+                            AutomationProperties.AutomationId="CheckHashOnlineButton"/>
+                    <TextBlock Text="Sends only this SHA-256 (never the file itself) to two real third-party threat-intel databases. A clean file correctly coming back &quot;not found&quot; on both is the expected, honest result."
+                               Style="{StaticResource SecondaryTextStyle}" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    <TextBlock Text="{Binding OnlineCheckResult}" Style="{StaticResource MonoTextStyle}" FontSize="10.5"
+                               TextWrapping="Wrap" Margin="0,8,0,0"
+                               AutomationProperties.AutomationId="HashOnlineCheckResultText"/>
                 </StackPanel>
             </Border>
         </Grid>

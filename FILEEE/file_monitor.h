@@ -2,7 +2,8 @@
 #include <atomic>
 #include <thread>
 #include <memory>
-#include <queue>
+#include <deque>
+#include <unordered_map>
 #include <mutex>
 #include <condition_variable>
 #include <chrono>
@@ -12,6 +13,7 @@
 #include "file_tracker.h"
 #include "_file_scope.h"
 #include "resource_pressure.h"
+#include "drop_rescue.h"
 
 namespace titan::fim
 {
@@ -53,12 +55,6 @@ namespace titan::fim
 
         FileLogger* GetLogger() { return logger_.get(); }
         std::string HashFile(const std::wstring& path);
-        uint64_t SubmittedEvents() const { return submitted_events_.load(); }
-        uint64_t DroppedEvents() const { return dropped_events_.load(); }
-        uint64_t CoalescedTempEvents() const
-        {
-            return coalesced_temp_events_.load();
-        }
         void ReportEtwLoss(uint64_t events_lost,
             uint64_t realtime_buffers_lost);
 
@@ -68,7 +64,16 @@ namespace titan::fim
         std::unique_ptr<FileProcessor> processor_;
         std::unique_ptr<TempTracker>   tracker_;
 
-        std::queue<FileEvent>          event_queue_;
+        std::deque<FileEvent>          event_queue_;
+        // Lossless burst absorption: a CLOSE of the same file object by the
+        // same process, when the last queued event for that file is already
+        // such a CLOSE, bumps that event's repeat count instead of taking a
+        // new slot (TITAN's own log readers re-open the same files thousands
+        // of times a second at startup). Order is never changed: anything
+        // else touching the file in between prevents the merge.
+        struct LastQueued { uint64_t seq; uint32_t pid; FileAction action; };
+        std::unordered_map<uint64_t, LastQueued> last_queued_by_file_;
+        uint64_t                       queue_front_seq_ = 0;   // sequence number of event_queue_.front()
         std::mutex                     queue_mutex_;
         std::condition_variable        queue_cv_;
         size_t                         queued_event_chars_ = 0;
@@ -78,6 +83,10 @@ namespace titan::fim
         std::atomic<uint64_t>          submitted_events_{ 0 };
         std::atomic<uint64_t>          dropped_events_{ 0 };
         std::atomic<uint64_t>          coalesced_temp_events_{ 0 };
+        std::atomic<uint64_t>          coalesced_close_events_{ 0 };
+        DropRescue                     drop_rescue_;            // guarded by queue_mutex_
+        std::atomic<uint64_t>          rescued_events_{ 0 };
+        std::atomic<uint64_t>          rescue_scans_{ 0 };
         std::atomic<uint64_t>          etw_events_lost_{ 0 };
         std::atomic<uint64_t>          etw_buffers_lost_{ 0 };
         std::atomic<uint64_t>          processing_errors_{ 0 };
@@ -95,6 +104,7 @@ namespace titan::fim
         std::wstring internal_log_directory_;
         std::wstring internal_log_stem_;
         std::wstring internal_baseline_path_;
+        std::wstring internal_baseline_name_;   // lowercase file-name stem of the baseline, for the cheap pre-filter
 
         bool IsInternalLogPath(const std::wstring& path) const;
         void PersistCollectorHealth(bool final);
@@ -106,7 +116,6 @@ namespace titan::fim
         // retention, but never back down to the single ~2 MiB pack that let
         // a genuine burst outrun retention entirely.
         ResourcePressureMonitor pressure_monitor_;
-        static constexpr size_t kBaseMaxArchives = 10;
         static constexpr size_t kFloorMaxArchives = 3;
     };
 

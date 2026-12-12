@@ -46,15 +46,13 @@ public:
     static void SetRetentionMaxArchives(size_t maxArchives);
     static size_t GetMaxFileBytes();
     static size_t GetMaxArchives();
+    static size_t GetBudgetMaxArchives();   // what the GUI's disk budget allows
 
     // Flush and close the log file.
     static void Shutdown();
 
     // Append a JSON string as one line.  No-op if not initialized.
     static void Log(const std::string& json);
-
-    // Returns the active log file path, or empty string if not initialized.
-    static std::string GetLogPath();
 
     // FORU.TXT section 4.3-4.5: Save Logs is independent of Monitoring.
     static void SetSaveLogsEnabled(bool enabled);

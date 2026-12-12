@@ -44,7 +44,6 @@ if str(_PROJECT_ROOT) not in sys.path:
 from watcher.config import get_watcher_settings
 from watcher.event_bus import EventBus, DedupGuard
 from watcher.collector_manager import CollectorManager
-from watcher.collectors import COLLECTOR_REGISTRY
 from watcher.rule_index import initial_load, maybe_reload, lookup
 from watcher.aggregation_store import AggregationStore
 from watcher.state_manager import StateManager, InstanceState
@@ -55,6 +54,8 @@ from watcher.action_engine import ActionEngine
 from watcher.notifier import fire_alert
 from watcher.activity import ActivityLog, SavedActivityLog, write_runtime_status
 from watcher.tray import TrayController
+from intel.bridge import IntelBridge
+from knownrules import KnownRuleEngine
 from shared.event_fields import IR_FIELD_PATHS, PLUGIN_FIELD_BLOCKS
 from shared.windows_aliases import canonical_executable
 
@@ -446,6 +447,8 @@ def _process_event(
             evidence_path=evidence_path,
             alerts_file=alerts_file,
             dry_run=cfg.watcher_dry_run,
+            notify=not record.get("quiet", False),
+            extra=record.get("alert_extra"),
         )
         if activity: activity.write("alert_saved", event, rule_id=rule_id, severity=severity, instance_id=inst.instance_id, evidence_path=str(evidence_path))
 
@@ -476,7 +479,7 @@ def _ensure_admin_privileges(allow_non_admin: bool) -> None:
 
     logger.info("Administrative privileges required. Launching UAC prompt...")
     script = sys.executable
-    params = f"-m watcher.main"
+    params = "-m watcher.main"
     try:
         ret = ctypes.windll.shell32.ShellExecuteW(
             None, "runas", script, params, None, 1
@@ -583,6 +586,27 @@ def run() -> bool:
         tray.update_status("error")
         sys.exit(1)
 
+    # ── 4b. Optional OpenCTI live threat-intel bridge (off unless configured) ──
+    intel_bridge: IntelBridge | None = None
+    try:
+        intel_bridge = IntelBridge.from_env(data_dir)
+        if intel_bridge is not None:
+            intel_bridge.start()
+        else:
+            (data_dir / "intel_status.json").write_text(json.dumps({"enabled": False}), encoding="utf-8")
+    except Exception as exc:  # a bad intel config must never stop detection
+        logger.error("OpenCTI bridge disabled: %s", exc)
+        intel_bridge = None
+
+    # ── 4c. Known detection rules (Sigma / Wazuh / imported packs): quiet, context-only alerts ──
+    known_rules: KnownRuleEngine | None = None
+    try:
+        known_rules = KnownRuleEngine(data_dir)
+        known_rules.start()                      # compiles packs on its own thread; never blocks startup
+    except Exception as exc:  # a bad rule pack must never stop detection
+        logger.error("Known-rule engine disabled: %s", exc)
+        known_rules = None
+
     tray.update_status("watching", rule_state.rule_count)
     write_runtime_status(runtime_file, state="watching", pid=os.getpid(), rules_loaded=rule_state.rule_count,
                          dry_run=cfg.watcher_dry_run, dropped_events=0, deduplicated_events=0,
@@ -651,6 +675,26 @@ def run() -> bool:
                 if dedup.is_duplicate(event):
                     activity.write("event_deduplicated", event)
                     continue
+
+                if intel_bridge is not None:
+                    for intel_rule, intel_event in intel_bridge.rules_for(event):
+                        _process_event(
+                            event=intel_event, rules=[intel_rule], agg_store=agg_store,
+                            state_mgr=state_mgr, correlation_store=correlation_store,
+                            action_engine=action_engine, cfg=cfg, data_dir=data_dir,
+                            alerts_file=alerts_file, evidence_dir=evidence_dir,
+                            activity=activity, sustain_store=sustain_store,
+                        )
+
+                if known_rules is not None:
+                    for known_rule, known_event in known_rules.rules_for(event):
+                        _process_event(
+                            event=known_event, rules=[known_rule], agg_store=agg_store,
+                            state_mgr=state_mgr, correlation_store=correlation_store,
+                            action_engine=action_engine, cfg=cfg, data_dir=data_dir,
+                            alerts_file=alerts_file, evidence_dir=evidence_dir,
+                            activity=activity, sustain_store=sustain_store,
+                        )
 
                 event_type = event.get("event_type", "")
                 matching_rules = lookup(rule_state, event_type)
@@ -771,6 +815,10 @@ def run() -> bool:
         logger.info("Shutting down collector manager...")
         maintenance_stop.set()
         saved_activity.flush()
+        if intel_bridge is not None:
+            intel_bridge.stop()
+        if known_rules is not None:
+            known_rules.stop()
         manager.stop_all()
         tray.stop()
         write_runtime_status(runtime_file, state="stopped", pid=os.getpid(), rules_loaded=rule_state.rule_count)

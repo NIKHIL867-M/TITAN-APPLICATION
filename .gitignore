@@ -47,3 +47,27 @@ wazuh-main/
 *.user
 Thumbs.db
 
+
+# Not part of the published source
+build/
+TITAN_PORTABLE/
+SIM_TEST/
+PROJECT_ARCHIVE/
+install.cmd
+.vscode/
+.env
+**/.env
+**/.integrity.key
+**/data/secrets
+image.png
+CUSTOM RULE/data/evidence/
+CUSTOM RULE/data/gui_audit/
+CUSTOM RULE/data/rag/
+CUSTOM RULE/data/bookmarks/
+CUSTOM RULE/data/baselines/
+
+# Published proof and screenshots
+!docs/proof/
+!docs/proof/*
+!docs/screenshots/
+!docs/screenshots/*.png

@@ -37,6 +37,9 @@ public sealed class StixExportViewModel : ViewModelBase
 {
     public EndpointHeaderViewModel Header { get; }
 
+    /// <summary>Live OpenCTI feed status (inbound indicators / outbound sightings), hosted by the watcher.</summary>
+    public OpenCtiFeedViewModel OpenCtiFeed { get; } = new(App.Fleet.Settings.CustomRuleDataDirectory);
+
     private readonly string _correlatedEventsPath;
     private readonly string _outputDir;
 

@@ -38,6 +38,10 @@ namespace titan::fim
         uint32_t     creator_pid = 0;
         std::wstring process_name = L"";
         uint64_t     file_key = 0;
+        // Identical back-to-back CLOSEs of the same file object by the same
+        // process are merged in the queue (FileMonitor::SubmitEvent); this is
+        // how many real events this one stands for. Always >= 1.
+        uint32_t     repeat = 1;
         std::chrono::system_clock::time_point timestamp;
         std::string  previous_sha256;
         std::string  current_sha256;
@@ -90,6 +94,9 @@ namespace titan::fim
             return ResolveProcessName(pid);
         }
         void SaveHashBaselines();
+        // Writes one event recovered by the dropped-events rescue scan
+        // (DropRescue), marked "rescued_from_drop" with the matched reason.
+        void LogRescued(const FileEvent& event, const std::wstring& reason);
 
     private:
 
@@ -109,6 +116,7 @@ namespace titan::fim
         void HandleCreate(const FileEvent& event);
         void HandleWrite(const FileEvent& event);
         void HandleClose(const FileEvent& event);
+        void LogUnpairedClose(const FileEvent& event, uint64_t count);
         void HandleDelete(const FileEvent& event);
         void HandleRename(const FileEvent& event);
         void HandleSetInfo(const FileEvent& event);

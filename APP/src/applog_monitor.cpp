@@ -359,11 +359,16 @@ void AppLogMonitor::MonitorThreadFunc()
         CleanupBehaviorCaches();
         // Bound live-log latency without forcing a disk flush per event.
         AppLogLogger::Instance().Flush();
-        if (now - lastHealth >= std::chrono::seconds(30)) {
-            // RAM/disk auto-lightening.
+        // Heartbeat every 10s (was 30s): the GUI calls a sensor stale after 45s, and one slow
+        // loop pass on a 30s cadence was enough to cross that and block Start All.
+        if (now - lastHealth >= std::chrono::seconds(10)) {
+            // RAM/disk auto-lightening scales the GUI-assigned disk budget. It used to scale a
+            // fixed base of 2 archives, which (via SetMaxArchives' min with the budget) threw the
+            // budget away within 30s and left ~0.75 MB of history -- seconds, under a burst.
             m_pressureMonitor.Update();
-            AppLogLogger::Instance().SetMaxArchives(
-                AdaptiveCap(kBaseMaxArchives, kFloorMaxArchives, m_pressureMonitor.GetFactor()));
+            auto& logger = AppLogLogger::Instance();
+            logger.SetMaxArchives(AdaptiveCap(
+                logger.GetBudgetMaxArchives(), kFloorMaxArchives, m_pressureMonitor.GetFactor()));
             WriteHealthRecord(false);
             lastHealth = now;
         }

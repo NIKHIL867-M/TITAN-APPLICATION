@@ -417,7 +417,7 @@ int main(int argc, char** argv)
             last_pressure = now;
         }
 
-        if (now - last_health >= std::chrono::seconds(30)) {
+        if (now - last_health >= std::chrono::seconds(10)) {   // 10s: well inside the GUI's 45s staleness limit
             emit_health(/*final_record=*/false);
             last_health = now;
             if (!snapshotWriter.WriteIfDue())
@@ -429,8 +429,18 @@ int main(int argc, char** argv)
                 << " pending=" << engine.PendingMemberCount() << "\n";
         }
 
-        for (int i = 0; i < 30 && g_running.load(); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));   // ~3s poll cadence
+        // Catch-up: while any source still has unread backlog, poll again after a
+        // short pause instead of the idle 3s. The old fixed cadence capped
+        // ingestion at 256 KB per source per 3s (~85 KB/s), so a burst or a
+        // restart after a break could leave incidents minutes-to-hours behind.
+        // Idle behaviour (and CPU use when caught up) is unchanged.
+        bool catching_up = false;
+        if (g_collecting_enabled.load())
+            for (const auto& tailer : tailers)
+                catching_up = catching_up || tailer.HasBacklog();
+        const int pauses = catching_up ? 1 : 30;
+        for (int i = 0; i < pauses && g_running.load(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(catching_up ? 25 : 100));   // ~3s idle poll cadence
     }
 
     std::cout << "[Correlator] Stopping. ingested=" << ingested

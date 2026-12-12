@@ -184,7 +184,6 @@ private:
     // cap under system pressure. Never touches the watchlist (WHAT is
     // monitored stays the same regardless of pressure).
     ResourcePressureMonitor m_pressureMonitor;
-    static constexpr size_t kBaseMaxArchives = 2;
     static constexpr size_t kFloorMaxArchives = 1;
 
     void WriteHealthRecord(bool final);

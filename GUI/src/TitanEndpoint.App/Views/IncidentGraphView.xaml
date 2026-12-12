@@ -86,6 +86,11 @@
                                         </ScrollViewer>
                                         <TextBlock Text="{Binding MoreSegmentsText}" Style="{StaticResource SecondaryTextStyle}" FontSize="9.5"
                                                    FontStyle="Italic" Margin="0,4,0,0"/>
+                                        <Button Content="Check Online (MalwareBazaar + VirusTotal)" Command="{Binding CheckOnlineCommand}"
+                                                HorizontalAlignment="Left" FontSize="10" Padding="6,2" Margin="0,8,0,0"
+                                                AutomationProperties.Name="Check this incident's real hashes and IPs against MalwareBazaar and VirusTotal"/>
+                                        <TextBlock Text="{Binding OnlineCheckResultText}" Style="{StaticResource MonoTextStyle}" FontSize="10"
+                                                   TextWrapping="Wrap" Margin="0,6,0,0"/>
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>

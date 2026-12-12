@@ -55,8 +55,9 @@ namespace titan::fim
 
         void Log(const std::string& json);
         void Log(const std::string& json, LogSeverity severity);
+        // count: how many identical real events this call represents (>= 1).
         void LogAggregated(const std::string& key, const std::string& json,
-            LogSeverity severity);
+            LogSeverity severity, uint64_t count = 1);
         void Flush();
 
         // RAM/disk auto-lightening: shrinks (or restores) the archive-
@@ -65,6 +66,9 @@ namespace titan::fim
         void SetMaxArchives(size_t maxArchives) noexcept {
             const auto budget = budget_max_archives_.load(std::memory_order_relaxed);
             max_archives_.store(maxArchives < budget ? maxArchives : budget, std::memory_order_relaxed);
+        }
+        size_t GetBudgetMaxArchives() const noexcept {
+            return budget_max_archives_.load(std::memory_order_relaxed);
         }
         void SetRetentionMaxArchives(size_t maxArchives) noexcept {
             budget_max_archives_.store(maxArchives, std::memory_order_relaxed);
@@ -100,7 +104,7 @@ namespace titan::fim
         // resource-pressure adaptive path) can never exceed -- must move
         // together with max_archives_'s own default, or the adaptive path
         // silently clamps back down to the OLD budget regardless of what
-        // file_monitor.cpp's kBaseMaxArchives requests.
+        // default it starts with (pressure then scales this budget).
         std::atomic<size_t> max_archives_{ 10 };
         std::atomic<size_t> budget_max_archives_{ 10 };
         std::chrono::steady_clock::time_point rotation_started_;
@@ -132,6 +136,11 @@ namespace titan::fim
             std::chrono::steady_clock::time_point last_seen;
         };
         std::unordered_map<std::string, PendingRecord> pending_;
+        // Last time expired aggregates were swept. The sweep walks every pending
+        // record, so it runs at most every kAggregateSweepInterval instead of on
+        // every single event (it used to be O(pending) per event under bursts).
+        std::chrono::steady_clock::time_point last_sweep_{};
+        static constexpr auto kAggregateSweepInterval = std::chrono::milliseconds(250);
 
         bool RotateIfNeeded();
         void PruneOldArchives(const std::filesystem::path& current);

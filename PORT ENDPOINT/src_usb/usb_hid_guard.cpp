@@ -125,12 +125,6 @@ bool HidInjectionGuard::IsDone() const
     return m_timestamps.size() >= kMaxSamples;
 }
 
-size_t HidInjectionGuard::SampleCount() const
-{
-    std::lock_guard<std::mutex> lock(m_mutex);
-    return m_timestamps.size();
-}
-
 KeystrokeTimingResult HidInjectionGuard::Evaluate() const
 {
     std::vector<std::chrono::steady_clock::time_point> snapshot;

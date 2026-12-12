@@ -40,6 +40,7 @@ public sealed class CustomRuleApiClient : IDisposable
     // one. Every other call gets DefaultCallTimeout and fails fast again, as it did before that fix.
     private static readonly TimeSpan DefaultCallTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan ParseRuleCallTimeout = TimeSpan.FromSeconds(95);
+    private static readonly TimeSpan LogSearchCallTimeout = TimeSpan.FromSeconds(45);
 
     public CustomRuleApiClient(string baseUrl, string customRuleDataDirectory)
     {
@@ -106,6 +107,24 @@ public sealed class CustomRuleApiClient : IDisposable
 
     public async Task<CustomRuleApiResult> ParseRuleAsync(string ruleText, CancellationToken ct = default) =>
         await SendAsync(HttpMethod.Post, "/api/parse-rule", new { rule_text = ruleText }, ct, ParseRuleCallTimeout);
+
+    /// <summary>Ask TITAN (Log Search Assistant): a plain-English question, answered by Groq
+    /// grounded only in this machine's own real log evidence (POST /api/log-search). Separate
+    /// feature and separate API keys from ParseRuleAsync above -- see app/log_search_groq.py.</summary>
+    public async Task<CustomRuleApiResult> LogSearchAsync(string question, CancellationToken ct = default) =>
+        await SendAsync(HttpMethod.Post, "/api/log-search", new { question }, ct, LogSearchCallTimeout);
+
+    /// <summary>Real external threat-intel check (MalwareBazaar + VirusTotal) for one file hash —
+    /// see app/hash_lookup.py. Both services' keys live server-side only, same as the Groq keys.</summary>
+    public async Task<CustomRuleApiResult> HashLookupAsync(string fileHash, CancellationToken ct = default) =>
+        await SendAsync(HttpMethod.Post, "/api/hash-lookup", new { file_hash = fileHash }, ct, LogSearchCallTimeout);
+
+    /// <summary>Real threat-intel check for one correlated incident's own real observables (up to
+    /// 5 file hashes + 5 destination IPs) -- see app/hash_lookup.py and main.py's sequenced,
+    /// rate-limit-respecting /api/incident-intel-check. Longer timeout: up to 10 sequential
+    /// VirusTotal calls with a 1s pause between each.</summary>
+    public async Task<CustomRuleApiResult> IncidentIntelCheckAsync(IReadOnlyList<string> hashes, IReadOnlyList<string> ips, CancellationToken ct = default) =>
+        await SendAsync(HttpMethod.Post, "/api/incident-intel-check", new { hashes, ips }, ct, TimeSpan.FromSeconds(90));
 
     /// <summary>FORU.TXT section 13.3: "When Groq is at quota or unavailable, allow the user to
     /// enter or import YAML and call POST /api/rules/from-yaml. Do not send YAML through the LLM

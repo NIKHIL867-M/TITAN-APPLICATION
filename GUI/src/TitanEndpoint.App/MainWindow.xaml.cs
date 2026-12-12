@@ -96,10 +96,12 @@ public partial class MainWindow : Window
         AppPage.Correlation => new CorrelationView(),
         AppPage.CorrelationGraph => new CorrelationGraphView(),
         AppPage.IncidentGraph => new IncidentGraphView(),
+        AppPage.FlaggedIncidents => new FlaggedIncidentsView(),
         AppPage.StixExport => new StixExportView(),
         AppPage.CustomRules => new CustomRulesView(),
         AppPage.Alerts => new AlertsView(),
         AppPage.UnifiedLogs => new UnifiedLogsView(),
+        AppPage.LogSearch => new LogSearchView(),
         AppPage.SystemHealth => new SystemHealthView(),
         AppPage.Settings => new SettingsView(),
         _ => new PlaceholderView(page.ToString())

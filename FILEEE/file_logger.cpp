@@ -123,8 +123,9 @@ namespace titan::fim
     }
 
     void FileLogger::LogAggregated(const std::string& key,
-        const std::string& json, LogSeverity severity)
+        const std::string& json, LogSeverity severity, uint64_t count)
     {
+        if (count == 0) count = 1;
         if (key.empty())
         {
             Log(json, severity);
@@ -134,14 +135,15 @@ namespace titan::fim
         std::lock_guard<std::mutex> lock(log_mutex_);
         if (!initialized_ || json.empty()) return;
         const auto now = std::chrono::steady_clock::now();
-        FlushExpiredAggregatesUnlocked(now, false);
+        if (now - last_sweep_ >= kAggregateSweepInterval)
+            FlushExpiredAggregatesUnlocked(now, false);
 
         auto it = pending_.find(key);
         if (it != pending_.end())
         {
             if (now - it->second.last_seen <= std::chrono::seconds(2))
             {
-                ++it->second.repeat_count;
+                it->second.repeat_count += count;
                 it->second.last_seen = now;
                 return;
             }
@@ -150,6 +152,10 @@ namespace titan::fim
             pending_.erase(it);
         }
 
+        // Full: first write out anything already expired (normally frees room
+        // without evicting a still-active aggregate early).
+        if (pending_.size() >= MAX_PENDING_LOG_AGGREGATES)
+            FlushExpiredAggregatesUnlocked(now, false);
         if (pending_.size() >= MAX_PENDING_LOG_AGGREGATES)
         {
             auto oldest = pending_.begin();
@@ -163,7 +169,7 @@ namespace titan::fim
                 oldest->second.repeat_count);
             pending_.erase(oldest);
         }
-        pending_.emplace(key, PendingRecord{ json, severity, 1, now });
+        pending_.emplace(key, PendingRecord{ json, severity, count, now });
     }
 
     void FileLogger::Flush()
@@ -269,6 +275,7 @@ namespace titan::fim
     void FileLogger::FlushExpiredAggregatesUnlocked(
         std::chrono::steady_clock::time_point now, bool all)
     {
+        last_sweep_ = now;
         for (auto it = pending_.begin(); it != pending_.end(); )
         {
             if (all || now - it->second.last_seen > std::chrono::seconds(2))

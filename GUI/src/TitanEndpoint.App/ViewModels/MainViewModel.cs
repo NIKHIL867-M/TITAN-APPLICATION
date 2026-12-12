@@ -77,6 +77,7 @@ public sealed class MainViewModel : ViewModelBase
             AppPage.Correlation => EndpointId.Correlator,
             AppPage.CorrelationGraph => EndpointId.Correlator,
             AppPage.IncidentGraph => EndpointId.Correlator,
+            AppPage.FlaggedIncidents => EndpointId.Correlator,
             AppPage.StixExport => EndpointId.Correlator,
             _ => null
         };
@@ -94,10 +95,12 @@ public sealed class MainViewModel : ViewModelBase
         AppPage.Correlation => ("Correlation", "Cross-endpoint evidence graph"),
         AppPage.CorrelationGraph => ("Correlation Graph", "Live endpoint-to-endpoint connection flow"),
         AppPage.IncidentGraph => ("Incident Graph", "Every real correlated incident, one full page"),
+        AppPage.FlaggedIncidents => ("Flagged Incidents", "Only the correlated incidents with a flagged signal"),
         AppPage.StixExport => ("STIX Export", "Convert correlated incidents into STIX 2.1 for OpenCTI"),
         AppPage.CustomRules => ("Custom Rules", "Rule authoring, dry-run and response"),
         AppPage.Alerts => ("Alerts and Evidence", "Matched rules and recorded evidence"),
         AppPage.UnifiedLogs => ("Unified Logs", "Every collector's evidence in one catalogue"),
+        AppPage.LogSearch => ("Ask TITAN", "Plain-English Q&A grounded only in your own real log evidence"),
         AppPage.SystemHealth => ("System Health", "Stage-by-stage pipeline health"),
         AppPage.Settings => ("Settings", "Endpoint paths, retention and privacy"),
         _ => (page.ToString(), string.Empty)
@@ -195,10 +198,12 @@ public sealed class MainViewModel : ViewModelBase
         // harmless, rather than torn out along with every place that references it.
         NavItems.Add(new NavItemViewModel(AppPage.CorrelationGraph, "Correlation Graph", "⬡", EndpointId.Correlator));
         NavItems.Add(new NavItemViewModel(AppPage.IncidentGraph, "Incident Graph", "❖", EndpointId.Correlator));
+        NavItems.Add(new NavItemViewModel(AppPage.FlaggedIncidents, "Flagged Incidents", "⚑", EndpointId.Correlator));
         NavItems.Add(new NavItemViewModel(AppPage.StixExport, "STIX Export", "⇄", EndpointId.Correlator));
         NavItems.Add(new NavItemViewModel(AppPage.CustomRules, "Custom Rules", "◆"));
         NavItems.Add(new NavItemViewModel(AppPage.Alerts, "Alerts & Evidence", "▲"));
         NavItems.Add(new NavItemViewModel(AppPage.UnifiedLogs, "Unified Logs", "≡"));
+        NavItems.Add(new NavItemViewModel(AppPage.LogSearch, "Ask TITAN", "❓"));
         NavItems.Add(new NavItemViewModel(AppPage.SystemHealth, "System Health", "♥"));
         NavItems.Add(new NavItemViewModel(AppPage.Settings, "Settings", "⚙"));
 

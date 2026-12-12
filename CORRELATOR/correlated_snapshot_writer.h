@@ -87,10 +87,6 @@ public:
     // was dirty), false only on an actual I/O failure.
     bool WriteIfDue(bool force = false);
 
-    size_t GroupsInSnapshot() const;
-    uint64_t TotalGroupsAllTime() const { return total_groups_all_time_; }
-    uint64_t TotalEventsAllTime() const { return total_events_all_time_; }
-    uint64_t OperationalGroupsExcluded() const { return operational_groups_excluded_; }
     std::string GetLastError() const;
 
 private:

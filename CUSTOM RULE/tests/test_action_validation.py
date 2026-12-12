@@ -8,7 +8,6 @@ These tests directly encode the strict-vs-permissive distinction:
 This is cheap insurance against the exact class of bug that Fix #1 addresses:
 a human approving a rule with zero actions selected and nothing rejecting it.
 """
-import pytest
 from shared.action_types import validate_actions
 
 

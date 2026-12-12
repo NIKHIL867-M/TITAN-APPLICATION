@@ -19,7 +19,6 @@ public:
 
     bool Start();
     void Stop();
-    void EnableFallbackMode(bool enable); // compatibility no-op
 
 private:
     bool SubscribeToChannel(ChannelSubscription& sub);

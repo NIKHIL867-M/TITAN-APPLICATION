@@ -1,0 +1,28 @@
+{"rules": [
+  {"id": "titan-net-backdoor-c2-port", "title": "Outbound connection to a port commonly used by backdoors and C2 tools",
+   "level": "medium", "event_type": "network.connect",
+   "description": "4444 (Metasploit default), 1337, 31337, 5555, 6666-6669 (IRC bots), 9001/9030 (Tor), 12345, 54321 are rarely used by normal software for outbound traffic.",
+   "conditions": [{"field": "destinationport", "op": "regex", "value": "^(4444|4445|1337|31337|5555|6666|6667|6668|6669|9001|9030|12345|54321|1604|27374)$"}],
+   "exclude": [{"field": "destinationip", "op": "regex", "value": "^(127\\.|::1|0\\.0\\.0\\.0)"}],
+   "tags": ["attack.command_and_control", "attack.t1571"]},
+
+  {"id": "titan-dns-dynamic-tunnel-paste-domain", "title": "Lookup of a dynamic-DNS, tunnelling or paste-site domain",
+   "level": "medium", "event_type": "dns.query",
+   "description": "Free dynamic DNS, reverse-tunnel and anonymous paste services are widely used for command-and-control and payload hosting.",
+   "conditions": [{"field": "queryname", "op": "regex", "value": "(^|\\.)(ngrok\\.io|ngrok-free\\.app|ngrok\\.app|duckdns\\.org|no-ip\\.(org|com|biz)|ddns\\.net|hopto\\.org|zapto\\.org|serveo\\.net|trycloudflare\\.com|localtunnel\\.me|loca\\.lt|pastebin\\.com|paste\\.ee|hastebin\\.com|onion\\.(ws|to|pet|ly|cab|link))\\.?$"}],
+   "tags": ["attack.command_and_control", "attack.t1071.004", "attack.t1102"]},
+
+  {"id": "titan-dns-long-random-label", "title": "DNS name with a very long random-looking label (possible DNS tunnelling)",
+   "level": "medium", "event_type": "dns.query",
+   "description": "Data smuggled through DNS shows up as long, high-entropy subdomain labels.",
+   "conditions": [{"field": "queryname", "op": "regex", "value": "^[a-z0-9]{40,}\\."}],
+   "exclude": [{"field": "queryname", "op": "regex", "value": "\\.(arpa|local|akamaiedge\\.net|cloudfront\\.net|amazonaws\\.com|azureedge\\.net|windows\\.net|microsoft\\.com)\\.?$"}],
+   "tags": ["attack.exfiltration", "attack.t1071.004", "attack.t1048.003"]},
+
+  {"id": "titan-proc-com-hijack-inprocserver", "title": "COM InprocServer32 value written under HKCU (COM hijacking)",
+   "level": "medium", "event_type": "process.start",
+   "description": "A per-user CLSID InprocServer32 entry makes Windows load an attacker's DLL in place of the real component, a persistence and evasion trick.",
+   "conditions": [{"field": "image", "op": "endswith", "value": "\\reg.exe"},
+                  {"field": "commandline", "op": "regex", "value": "\\badd\\b.*(hkcu|hkey_current_user)\\\\software\\\\classes\\\\clsid\\\\.*inprocserver32"}],
+   "tags": ["attack.persistence", "attack.defense_evasion", "attack.t1546.015"]}
+]}

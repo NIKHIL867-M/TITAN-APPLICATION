@@ -16,7 +16,7 @@ public:
     }
 
     bool Init(const std::filesystem::path& filePath,
-        uint64_t maxFileBytes = 256ULL * 1024ULL);
+        uint64_t maxFileBytes = 2ULL * 1024ULL * 1024ULL);
     void Shutdown();
     bool Write(const std::string& jsonEvent);
     void Flush();
@@ -54,7 +54,8 @@ public:
         m_maxArchives.store(maxArchives, std::memory_order_relaxed);
     }
     uint64_t GetMaxFileBytes() const noexcept { return m_maxFileBytes; }
-    size_t GetMaxArchives() const noexcept { return m_maxArchives.load(std::memory_order_relaxed); }
+    // The archive count the GUI's disk budget allows; resource pressure scales this down.
+    size_t GetBudgetMaxArchives() const noexcept { return m_budgetMaxArchives.load(std::memory_order_relaxed); }
 
 private:
     AppLogLogger() = default;
@@ -71,7 +72,7 @@ private:
     mutable std::mutex       m_mutex;
     std::ofstream            m_file;
     std::filesystem::path    m_path;
-    uint64_t                 m_maxFileBytes = 256ULL * 1024ULL;
+    uint64_t                 m_maxFileBytes = 2ULL * 1024ULL * 1024ULL;
     uint64_t                 m_bytesWritten = 0;
     uint32_t                 m_unflushedRecords = 0;
     bool                     m_initialized = false;

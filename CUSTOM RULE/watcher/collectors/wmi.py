@@ -88,7 +88,7 @@ class WmiCollector(Collector):
                         "executable_path": str(proc.ExecutablePath or ""),
                     }
                     emit(raw_event)
-                except pywintypes.com_error as exc:
+                except pywintypes.com_error:
                     # Typically timeout (HRESULT -2147217389 / WBEM_S_TIMEDOUT)
                     pass
                 except Exception as exc:

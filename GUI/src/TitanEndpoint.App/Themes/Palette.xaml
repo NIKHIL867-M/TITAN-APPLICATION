@@ -41,6 +41,34 @@
     <SolidColorBrush x:Key="WarningBrush" Color="{StaticResource WarningColor}"/>
     <SolidColorBrush x:Key="CriticalBrush" Color="{StaticResource CriticalColor}"/>
 
+    <!-- Santosh, 2026-11-18: pale row-background tints for the evidence-notability highlight
+         (TitanEndpoint.Core.Evidence.EvidenceNotability) — same three status colors above, as
+         near-transparent fills so a row can be tinted without fighting its own text contrast.
+         Routine stays a very faint green (calm/expected, not "nothing happened"); Notable/StandsOut
+         get progressively stronger so a demo audience's eye lands on them without reading JSON. -->
+    <SolidColorBrush x:Key="NotabilityRoutineBrush" Color="{StaticResource HealthyColor}" Opacity="0.05"/>
+    <SolidColorBrush x:Key="NotabilityNoticeBrush" Color="{StaticResource WarningColor}" Opacity="0.17"/>
+    <SolidColorBrush x:Key="NotabilityStandsOutBrush" Color="{StaticResource CriticalColor}" Opacity="0.22"/>
+
+    <!-- Known-rule tints (Sigma / Wazuh / imported packs = violet, OpenCTI intel = teal). Their own hue,
+         never orange/red, so a community-rule match reads as "context" and not as an alarm. A card that is
+         BOTH notable (orange) or stands out (red) AND a rule match gets a violet-to-orange/red blend.
+         All pale: primary text stays fully readable on top. -->
+    <Color x:Key="KnownRuleColor">#FF8E6CEF</Color>
+    <Color x:Key="IntelRuleColor">#FF1FA3A3</Color>
+    <SolidColorBrush x:Key="KnownRuleAccentBrush" Color="{StaticResource KnownRuleColor}"/>
+    <SolidColorBrush x:Key="IntelRuleAccentBrush" Color="{StaticResource IntelRuleColor}"/>
+    <SolidColorBrush x:Key="KnownRuleBrush" Color="{StaticResource KnownRuleColor}" Opacity="0.18"/>
+    <SolidColorBrush x:Key="IntelRuleBrush" Color="{StaticResource IntelRuleColor}" Opacity="0.18"/>
+    <LinearGradientBrush x:Key="KnownRuleNotableBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#338E6CEF" Offset="0"/>
+        <GradientStop Color="#33E3A93B" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="KnownRuleStandsOutBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#338E6CEF" Offset="0"/>
+        <GradientStop Color="#33E0473D" Offset="1"/>
+    </LinearGradientBrush>
+
     <!-- Two values that used to be hardcoded directly in Theme.xaml's DataGridRow/ListBoxItem hover
          and DataGrid AlternatingRowBackground Setters (#FF2E2E33 / #FF232326): fine as fixed
          "slightly lighter than panel" darks for the dark theme (same exact values, unchanged), but

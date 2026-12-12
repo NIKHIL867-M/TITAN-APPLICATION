@@ -112,10 +112,6 @@ void AppLogEventSubscriber::Stop() {
     std::cout << "[EventSubscriber] Stopped.\n";
 }
 
-void AppLogEventSubscriber::EnableFallbackMode(bool /*enable*/) {
-    // Compatibility no-op. DEFAULT_CHANNELS is the single subscription set.
-}
-
 // ─── Subscription ────────────────────────────────────────────────────────────
 
 bool AppLogEventSubscriber::SubscribeToChannel(ChannelSubscription& sub) {

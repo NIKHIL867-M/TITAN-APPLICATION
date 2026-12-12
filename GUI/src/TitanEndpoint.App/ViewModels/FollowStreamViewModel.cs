@@ -214,7 +214,7 @@ public sealed class FollowStreamViewModel : ViewModelBase
         IsEncrypted = isEncrypted;
 
         var result = await Task.Run(() =>
-            ReconstructStream(workRows, rawCaptureDirectory, endpointA, protocol, isEncrypted, ct), ct);
+            ReconstructStream(workRows, rawCaptureDirectory, endpointA, ct), ct);
 
         _segments.AddRange(result.Segments);
         foreach (var seg in _segments) Segments.Add(seg);
@@ -300,8 +300,6 @@ public sealed class FollowStreamViewModel : ViewModelBase
         IReadOnlyList<NetworkRowViewModel> rows,
         string rawCaptureDirectory,
         string endpointA,
-        string protocol,
-        bool isEncrypted,
         CancellationToken ct)
     {
         var result    = new ReconstructResult();

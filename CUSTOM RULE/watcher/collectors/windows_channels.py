@@ -48,6 +48,7 @@ class ChannelCollector(Collector):
                     logger.warning("[%s] callback error: %s", self.name, exc)
         self._subscription = bookmark.subscribe(callback)
         self._stop_event.wait()
+        bookmark.flush()  # persist the debounced latest position
 
     def stop(self) -> None:
         self._stop_event.set()
@@ -155,10 +156,15 @@ class PowerShellCollector(ChannelCollector):
 
 
 class DefenderCollector(ChannelCollector):
-    """Windows Defender detections and remediation results (1116/1117)."""
+    """Windows Defender detections and remediation results (1116/1117), plus the protection-state
+    events Wazuh's Defender rules watch (real-time protection off, settings changed, scans
+    disabled, remediation failed, ...) as ``defender.event`` with their event ID."""
     name, channel = "defender", "Microsoft-Windows-Windows Defender/Operational"
-    event_map = {1116: "defender.detection", 1117: "defender.remediation"}
-    produces = list(event_map.values())
+    _STATE_EVENT_IDS = (1006, 1007, 1008, 1015, 1118, 1119, 1120, 2001, 2003, 2004, 2006, 2010, 2012,
+                        2021, 2031, 2041, 3002, 3007, 5000, 5001, 5004, 5007, 5008, 5010, 5012, 5101)
+    event_map = {1116: "defender.detection", 1117: "defender.remediation",
+                 **{i: "defender.event" for i in _STATE_EVENT_IDS}}
+    produces = list(dict.fromkeys(event_map.values()))
 
     def decode(self, raw_event: dict) -> dict[str, Any] | None:
         parts = self._parts(raw_event)
@@ -173,6 +179,7 @@ class DefenderCollector(ChannelCollector):
             "path": xml_find_data(data, "Path") or "",
             "action": xml_find_data(data, "Action Name") or xml_find_data(data, "ActionName") or "",
             "status": xml_find_data(data, "Status Description") or xml_find_data(data, "StatusDescription") or "",
+            "event_id": system["event_id"],
             "user": None, "process": None, "network": None,
             "source_collector": self.name, "raw": raw,
         }

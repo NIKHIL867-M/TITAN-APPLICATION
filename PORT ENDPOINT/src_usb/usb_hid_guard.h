@@ -78,7 +78,6 @@ public:
     void OnKeyDown(HANDLE hDevice);
 
     bool IsDone() const;   // true once window elapsed or sample cap reached
-    size_t SampleCount() const;
 
     KeystrokeTimingResult Evaluate() const;
 

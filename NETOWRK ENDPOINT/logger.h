@@ -78,7 +78,6 @@ namespace titan {
         static constexpr uint64_t GetMaxPackFileBytes() noexcept { return kMaxFileBytes; }
 
         const std::string& GetSessionId() const noexcept { return session_id_; }
-        int64_t GetStartedAtUnixMs() const noexcept { return started_at_unix_ms_; }
         uint64_t GetRotationCount() const noexcept { return rotation_count_.load(); }
         std::pair<uint64_t, uint64_t> GetRetainedBytesAndFiles() const;
 
@@ -91,9 +90,6 @@ namespace titan {
         uint64_t GetDroppedCount() const noexcept { return dropped_count_.load(); }
         uint64_t GetStorageFailureCount() const noexcept {
             return storage_failures_.load();
-        }
-        uint64_t GetForwardedCount() const noexcept {
-            return forwarded_count_.load();
         }
 
         // RAM/disk auto-lightening: samples system pressure and shrinks

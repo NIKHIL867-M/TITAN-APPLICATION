@@ -50,7 +50,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from shared.action_types import ActionType, EXECUTION_ORDER, DESTRUCTIVE_ACTIONS
+from shared.action_types import ActionType, EXECUTION_ORDER
 from shared.windows_aliases import canonical_executable
 
 logger = logging.getLogger(__name__)

@@ -20,8 +20,6 @@ struct UsbIdentity {
     std::string instanceId;    // PnP instance ID, e.g. "USB\VID_0781&PID_5567\..."
     std::string devicePath;    // Device interface path from WM_DEVICECHANGE
 
-    bool        hasSerial()  const { return !serialNumber.empty(); }
-    std::string hardwareId() const { return vid + ":" + pid; }
 };
 
 // ─────────────────────────────────────────────────────────────────────────────

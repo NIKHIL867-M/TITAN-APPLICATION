@@ -217,6 +217,54 @@
                     </StackPanel>
                 </Border>
             </TabItem>
+            <TabItem Header="Rule Packs (Sigma / Wazuh / Import)" AutomationProperties.AutomationId="RulePacksTab">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{Binding RulePacks}">
+                    <StackPanel Margin="0,10,0,0">
+                        <Border Style="{StaticResource CardStyle}">
+                            <StackPanel>
+                                <TextBlock Text="KNOWN DETECTION RULES" Style="{StaticResource SectionLabelStyle}"/>
+                                <TextBlock Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="11">
+                                    TITAN's own detection watches behaviour. These community rules (SigmaHQ and Wazuh, Windows only, only the ones
+                                    that fit what TITAN actually collects) add known-bad patterns on top. A match is a quiet, pale-violet alert with
+                                    no pop-up: context next to TITAN's behaviour view, not an alarm on its own. Rules that cost too much CPU are
+                                    switched off automatically, and the same rule on the same program alerts at most once per 30 minutes.
+                                </TextBlock>
+                                <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="0,8,0,0" FontWeight="SemiBold"
+                                           AutomationProperties.AutomationId="RulePacksStatusText"/>
+                                <TextBlock Text="{Binding DetailText}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           AutomationProperties.AutomationId="RulePacksDetailText"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource CardStyle}" Margin="0,10,0,0">
+                            <StackPanel>
+                                <TextBlock Text="IMPORT RULES (UNIVERSAL CONNECTOR)" Style="{StaticResource SectionLabelStyle}"/>
+                                <TextBlock Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="11">
+                                    Add many rules at once, no AI conversion needed: Sigma (.yml/.yaml), Wazuh (.xml), TITAN's simple format
+                                    (.json/.jsonl), whole folders, or a .zip of any of them. Every rule is checked against what TITAN's endpoints,
+                                    Correlator and Custom Rule collectors actually see: rules that fit start running within seconds; rules that
+                                    do not are listed with the reason. You can also just drop files into the drop-in folder.
+                                </TextBlock>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Content="Import rule files..." Command="{Binding ImportFilesCommand}" Padding="10,3" Margin="0,0,8,6"
+                                            AutomationProperties.AutomationId="ImportRuleFilesButton"/>
+                                    <Button Content="Import a folder..." Command="{Binding ImportFolderCommand}" Padding="10,3" Margin="0,0,8,6"
+                                            AutomationProperties.AutomationId="ImportRuleFolderButton"/>
+                                    <Button Content="Open drop-in folder" Command="{Binding OpenDropFolderCommand}" Padding="10,3" Margin="0,0,8,6"
+                                            AutomationProperties.AutomationId="OpenRuleDropFolderButton"/>
+                                    <Button Content="What TITAN watches" Command="{Binding ShowWatchedCommand}" Padding="10,3" Margin="0,0,8,6"
+                                            AutomationProperties.AutomationId="ShowWatchedButton"/>
+                                    <Button Content="Last import report" Command="{Binding ShowLastReportCommand}" Padding="10,3" Margin="0,0,8,6"
+                                            AutomationProperties.AutomationId="ShowLastImportReportButton"/>
+                                </WrapPanel>
+                                <TextBlock Text="{Binding LastImportText}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           AutomationProperties.AutomationId="RuleImportResultText"/>
+                                <TextBlock Text="{Binding DropFolder, StringFormat=Drop-in folder: {0}}" Style="{StaticResource SecondaryTextStyle}"
+                                           TextWrapping="Wrap" Margin="0,4,0,0" FontSize="10.5"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
         </TabControl>
     </Grid>
 </UserControl>

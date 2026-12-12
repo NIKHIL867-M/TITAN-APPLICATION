@@ -24,8 +24,7 @@ from typing import Any, Callable
 from xml.etree import ElementTree as ET
 
 from .base import (
-    Collector, xml_find, xml_find_data, xml_text,
-    safe_int, parse_system_block, extract_raw_fields, extract_user,
+    Collector, xml_find, xml_find_data, safe_int, parse_system_block, extract_raw_fields, extract_user,
 )
 from watcher.bookmarks import EventBookmark
 
@@ -164,6 +163,7 @@ class SecurityCollector(Collector):
 
         # Block until stop is requested (collector_manager runs us on a thread)
         self._stop_event.wait()
+        bookmark.flush()  # persist the debounced latest position
 
     def stop(self) -> None:
         self._stop_event.set()

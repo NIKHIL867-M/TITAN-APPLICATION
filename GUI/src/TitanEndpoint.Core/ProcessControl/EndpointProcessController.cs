@@ -30,7 +30,6 @@ public sealed class EndpointProcessController
     /// Stop() uses this to skip the doomed-to-fail ConsoleCtrlSender attempt for exactly that
     /// process instance -- null (unknown) for a process this controller didn't itself launch (e.g.
     /// detected already running from a previous session), where the safe default is to still try.</summary>
-    private bool? _lastLaunchUsedRedirectedStdio;
 
     public EndpointProcessController(EndpointDefinition definition)
     {
@@ -188,7 +187,6 @@ public sealed class EndpointProcessController
                 if (started is null)
                     return (false, $"Failed to start {_definition.DisplayName}: Process.Start returned null.");
 
-                _lastLaunchUsedRedirectedStdio = !needsShellElevate;
                 if (!needsShellElevate)
                 {
                     var diagnostics = Diagnostics;
@@ -225,7 +223,7 @@ public sealed class EndpointProcessController
         }
     }
 
-    public (bool Ok, string Message) Stop(TimeSpan? gracefulTimeout = null)
+    public (bool Ok, string Message) Stop()
     {
         var running = DetectRunning();
         if (running is null)
@@ -239,8 +237,6 @@ public sealed class EndpointProcessController
             return (false, $"Found a process named {_definition.ExeBaseName} but could not verify its executable path. Refusing to stop it — check Endpoint Details.");
         }
 
-        gracefulTimeout ??= TimeSpan.FromSeconds(5);
-
         try
         {
             using var process = Process.GetProcessById(running.Pid);
@@ -251,8 +247,8 @@ public sealed class EndpointProcessController
             // which signals every process on that console, including the caller. Its own internal
             // guards (skip if consoles overlap, SetConsoleCtrlHandler(null, true) to self-ignore)
             // were not enough to stop it from taking this GUI process down for an elevated endpoint
-            // (Port/USB, launched via a UAC shell-elevate path, so _lastLaunchUsedRedirectedStdio is
-            // false and this branch used to run). Already known unreliable for the *target* since
+            // (Port/USB, launched via a UAC shell-elevate path, without redirected stdio,
+            // so this branch used to run). Already known unreliable for the *target* since
             // 2026-08-02; now confirmed unsafe for the *caller* too. Removed entirely -- go straight
             // to the forced Kill() below, which every endpoint already falls back to anyway.
             if (!process.HasExited)

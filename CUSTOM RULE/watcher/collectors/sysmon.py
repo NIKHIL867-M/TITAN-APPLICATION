@@ -116,6 +116,7 @@ class SysmonCollector(Collector):
         self._subscription = bookmark.subscribe(_callback)
         logger.info("[sysmon] Subscribed to channel: %s", self._channel)
         self._stop_event.wait()
+        bookmark.flush()  # persist the debounced latest position
 
     def stop(self) -> None:
         self._stop_event.set()

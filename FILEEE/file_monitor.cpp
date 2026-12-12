@@ -61,6 +61,7 @@ namespace titan::fim
         submitted_events_.store(0);
         dropped_events_.store(0);
         coalesced_temp_events_.store(0);
+        coalesced_close_events_.store(0);
         etw_events_lost_.store(0);
         etw_buffers_lost_.store(0);
         processing_errors_.store(0);
@@ -77,6 +78,8 @@ namespace titan::fim
         internal_log_stem_ = ToLower(normalized_log.stem().wstring());
         internal_baseline_path_ = ToLower(
             (normalized_log.parent_path() / L"fim_hash_baseline.dat").wstring());
+        internal_baseline_name_ = ToLower(
+            std::filesystem::path(internal_baseline_path_).stem().wstring());
         pressure_monitor_.SetPath(internal_log_directory_);
 
         std::wcout << L"[FIM][Monitor] Log: " << abs_log_path << L"\n";
@@ -193,6 +196,10 @@ namespace titan::fim
             << "\"queue_dropped\":" << queue_drops << ","
             << "\"temp_events_coalesced\":"
             << coalesced_temp_events_.load() << ","
+            << "\"close_events_coalesced\":"
+            << coalesced_close_events_.load() << ","
+            << "\"drop_rescue_scans\":" << rescue_scans_.load() << ","
+            << "\"drop_rescued_events\":" << rescued_events_.load() << ","
             << "\"etw_events_lost\":" << events_lost << ","
             << "\"realtime_buffers_lost\":" << buffers_lost << ","
             << "\"processing_errors\":" << processing_errors_.load() << ","
@@ -235,6 +242,25 @@ namespace titan::fim
 
         {
             std::lock_guard<std::mutex> lock(queue_mutex_);
+            if (event.action == FileAction::CLOSE && event.file_key != 0)
+            {
+                const auto last = last_queued_by_file_.find(event.file_key);
+                if (last != last_queued_by_file_.end() &&
+                    last->second.action == FileAction::CLOSE &&
+                    last->second.pid == event.pid &&
+                    last->second.seq >= queue_front_seq_)
+                {
+                    FileEvent& queued = event_queue_[
+                        static_cast<size_t>(last->second.seq - queue_front_seq_)];
+                    if (queued.repeat < UINT32_MAX && queued.path == event.path)
+                    {
+                        ++queued.repeat;
+                        coalesced_close_events_.fetch_add(1,
+                            std::memory_order_relaxed);
+                        return;
+                    }
+                }
+            }
             const size_t event_chars = event.path.size() +
                 event.old_path.size() + event.process_name.size();
             const bool low_value_temp = IsKnownTempPath(event.path) &&
@@ -262,16 +288,22 @@ namespace titan::fim
                     discarded.process_name.size();
                 queued_event_chars_ = discarded_chars <= queued_event_chars_
                     ? queued_event_chars_ - discarded_chars : 0;
-                event_queue_.pop();
+                drop_rescue_.Hold(discarded);
+                event_queue_.pop_front();
+                ++queue_front_seq_;
                 dropped_events_.fetch_add(1, std::memory_order_relaxed);
             }
             if (event_chars > MAX_EVENT_QUEUE_CHARS)
             {
+                drop_rescue_.Hold(event);
                 dropped_events_.fetch_add(1, std::memory_order_relaxed);
                 return;
             }
-            event_queue_.push(event);
+            event_queue_.push_back(event);
             queued_event_chars_ += event_chars;
+            if (event.file_key != 0)
+                last_queued_by_file_[event.file_key] = LastQueued{
+                    queue_front_seq_ + event_queue_.size() - 1, event.pid, event.action };
         }
 
         queue_cv_.notify_one();
@@ -317,7 +349,7 @@ namespace titan::fim
         // accumulated churn counts and IsHighChurnDirectory always returned
         // false — making the dynamic reclassification dead code.
         if (tracker_ && ev.path != L"unresolved")
-            tracker_->RecordDirectoryEvent(ev.path);
+            tracker_->RecordDirectoryEvent(ev.path, ev.repeat);
 
         EventBucket bucket = ClassifyEvent(ev.path);
 
@@ -347,9 +379,15 @@ namespace titan::fim
         case EventBucket::B:
             if (tracker_)
             {
-                bool elevated = tracker_->TrackEvent(ev);
-                if (elevated && processor_)
-                    processor_->ProcessEvent(ev);
+                // The temp tracker counts every event: replay merged CLOSEs one by one.
+                FileEvent single = ev;
+                single.repeat = 1;
+                for (uint32_t i = 0; i < ev.repeat; ++i)
+                {
+                    bool elevated = tracker_->TrackEvent(single);
+                    if (elevated && processor_)
+                        processor_->ProcessEvent(single);
+                }
             }
             break;
 
@@ -362,6 +400,33 @@ namespace titan::fim
     bool FileMonitor::IsInternalLogPath(const std::wstring& path) const
     {
         if (path.empty() || path == L"unresolved") return false;
+
+        // Cheap pre-filter, run for every event: every internal file's name starts
+        // with the log stem (active log + rotated archives) or is the baseline
+        // file. Normalisation never changes a real final name component, so when
+        // the name starts with neither, the full check below cannot match. Names
+        // that are empty / "." / ".." still take the full check.
+        {
+            const size_t sep = path.find_last_of(L"\\/");
+            const size_t start = sep == std::wstring::npos ? 0 : sep + 1;
+            const size_t len = path.size() - start;
+            const bool special = len == 0 ||
+                (len <= 2 && path.find_first_not_of(L'.', start) == std::wstring::npos);
+            if (!special)
+            {
+                auto name_starts_with = [&](const std::wstring& prefix_lower)
+                {
+                    if (prefix_lower.empty() || len < prefix_lower.size()) return false;
+                    for (size_t i = 0; i < prefix_lower.size(); ++i)
+                        if (::towlower(path[start + i]) != prefix_lower[i]) return false;
+                    return true;
+                };
+                if (!name_starts_with(internal_log_stem_) &&
+                    !name_starts_with(internal_baseline_name_))
+                    return false;
+            }
+        }
+
         const std::filesystem::path normalized =
             std::filesystem::path(path).lexically_normal();
         const std::wstring full = ToLower(normalized.wstring());
@@ -402,6 +467,7 @@ namespace titan::fim
             // FIX B: Drain the entire queue under one lock acquisition.
             // ---------------------------------------------------------------
             std::vector<FileEvent> batch;
+            std::vector<FileEvent> dropped_held;
             {
                 std::unique_lock<std::mutex> lock(queue_mutex_);
                 queue_cv_.wait_for(
@@ -414,16 +480,13 @@ namespace titan::fim
 
                 // Take everything that arrived while we were waiting
                 batch.reserve(event_queue_.size());
-                while (!event_queue_.empty())
-                {
-                    const FileEvent& queued = event_queue_.front();
-                    const size_t chars = queued.path.size() +
-                        queued.old_path.size() + queued.process_name.size();
-                    queued_event_chars_ = chars <= queued_event_chars_
-                        ? queued_event_chars_ - chars : 0;
-                    batch.push_back(event_queue_.front());
-                    event_queue_.pop();
-                }
+                for (auto& queued : event_queue_)
+                    batch.push_back(std::move(queued));
+                queue_front_seq_ += event_queue_.size();
+                event_queue_.clear();
+                queued_event_chars_ = 0;
+                last_queued_by_file_.clear();
+                dropped_held = drop_rescue_.TakeIfDue(std::chrono::steady_clock::now());
             } // lock released — ETW thread can keep submitting
 
             // Process the batch outside the lock
@@ -433,6 +496,23 @@ namespace titan::fim
                 catch (...) {
                     processing_errors_.fetch_add(1,
                         std::memory_order_relaxed);
+                }
+            }
+
+            // One compressed pattern pass over what had to be dropped.
+            if (!dropped_held.empty() && processor_)
+            {
+                rescue_scans_.fetch_add(1, std::memory_order_relaxed);
+                try
+                {
+                    for (const auto& [ev, why] : DropRescue::Scan(dropped_held))
+                    {
+                        processor_->LogRescued(ev, why);
+                        rescued_events_.fetch_add(1, std::memory_order_relaxed);
+                    }
+                }
+                catch (...) {
+                    processing_errors_.fetch_add(1, std::memory_order_relaxed);
                 }
             }
 
@@ -453,8 +533,10 @@ namespace titan::fim
                     // RAM/disk auto-lightening.
                     pressure_monitor_.Update();
                     if (logger_)
+                        // Scale the GUI-assigned budget, not a fixed base
+                        // (a fixed base discarded the budget on every tick).
                         logger_->SetMaxArchives(AdaptiveCap(
-                            kBaseMaxArchives, kFloorMaxArchives, pressure_monitor_.GetFactor()));
+                            logger_->GetBudgetMaxArchives(), kFloorMaxArchives, pressure_monitor_.GetFactor()));
                 }
                 catch (...) {
                     processing_errors_.fetch_add(1,
@@ -478,8 +560,10 @@ namespace titan::fim
                     queued.old_path.size() + queued.process_name.size();
                 queued_event_chars_ = chars <= queued_event_chars_
                     ? queued_event_chars_ - chars : 0;
-                event_queue_.pop();
+                event_queue_.pop_front();
+                ++queue_front_seq_;
             }
+            last_queued_by_file_.clear();
         }
 
         // Santosh: "make sure that it is able to watch literally everything" --

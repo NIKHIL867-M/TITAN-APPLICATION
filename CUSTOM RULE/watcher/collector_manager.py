@@ -18,7 +18,6 @@ import logging
 import threading
 import time
 from pathlib import Path
-from typing import Any
 
 from watcher.collectors import COLLECTOR_REGISTRY
 from watcher.event_bus import EventBus

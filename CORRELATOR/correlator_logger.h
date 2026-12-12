@@ -39,7 +39,6 @@ public:
         configured_max_packs_.store(value, std::memory_order_relaxed);
         max_packs_.store(value, std::memory_order_relaxed);
     }
-    size_t GetMaxPacks() const noexcept { return max_packs_.load(std::memory_order_relaxed); }
     static constexpr uint64_t GetMaxPackFileBytes() noexcept { return kMaxFileBytes; }
 
     const std::string& GetSessionId() const noexcept { return session_id_; }

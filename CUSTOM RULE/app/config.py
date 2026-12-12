@@ -92,6 +92,32 @@ class Settings(BaseSettings):
         ),
     )
 
+    # ── Log Search Assistant (Ask TITAN) ────────────────────────────────
+    # Deliberately separate from groq_api_key above: a different feature
+    # (plain-English Q&A grounded in the 6 endpoints' own log files, not
+    # NL->IR rule authoring) with its own two keys so a rate limit here
+    # never affects rule parsing, and vice versa. Both optional at the
+    # Settings level — /api/log-search itself returns a clear 503 if
+    # neither is configured, rather than Settings() refusing to start.
+    log_search_groq_api_key_1: str | None = Field(
+        default=None,
+        description="First Groq API key for the Log Search Assistant feature.",
+    )
+    log_search_groq_api_key_2: str | None = Field(
+        default=None,
+        description="Second Groq API key — used as fallback if the first is rate-limited or fails.",
+    )
+
+    # ── External threat-intel hash lookups (MalwareBazaar / VirusTotal) ─
+    malwarebazaar_auth_key: str | None = Field(
+        default=None,
+        description="Free Auth-Key from https://auth.abuse.ch/ for MalwareBazaar hash lookups.",
+    )
+    virustotal_api_key: str | None = Field(
+        default=None,
+        description="Free API key from virustotal.com for file-hash reputation lookups.",
+    )
+
     model_config = {
         "env_file": ".env",
         "env_file_encoding": "utf-8",
@@ -130,6 +156,17 @@ def _maybe_load_dpapi_secrets() -> None:
     decrypted = load_encrypted_secret(secret_path)
     if decrypted:
         os.environ["GROQ_API_KEY"] = decrypted
+
+    secrets_dir = Path(__file__).resolve().parent.parent / "data" / "secrets"
+    for env_name, filename in (
+        ("LOG_SEARCH_GROQ_API_KEY_1", "log_search_groq_api_key_1.dpapi"),
+        ("LOG_SEARCH_GROQ_API_KEY_2", "log_search_groq_api_key_2.dpapi"),
+        ("MALWAREBAZAAR_AUTH_KEY", "malwarebazaar_auth_key.dpapi"),
+        ("VIRUSTOTAL_API_KEY", "virustotal_api_key.dpapi"),
+    ):
+        decrypted = load_encrypted_secret(secrets_dir / filename)
+        if decrypted:
+            os.environ[env_name] = decrypted
 
 
 def get_settings() -> Settings:

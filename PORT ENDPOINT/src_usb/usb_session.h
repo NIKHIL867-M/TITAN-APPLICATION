@@ -52,9 +52,6 @@ public:
     std::string Finalize();
 
     const std::string& GetSessionId()  const { return m_sessionId; }
-    const std::string& GetSerial()     const { return m_identity.serialNumber; }
-    const std::string& GetMountPoint() const { return m_mountPoint; }
-    bool               IsFinalized()   const { return m_finalized; }
 
 private:
     static std::string GenerateSessionId(const UsbIdentity& identity);

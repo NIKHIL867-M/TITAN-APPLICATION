@@ -106,7 +106,8 @@ namespace titan::fim
 
         // Called by FileMonitor for every event (all buckets) so per-directory
         // churn counts are accurate for dynamic zone detection.
-        void RecordDirectoryEvent(const std::wstring& path);
+        // count: real events this call stands for (merged duplicate CLOSEs).
+        void RecordDirectoryEvent(const std::wstring& path, uint32_t count = 1);
 
         // Is this directory currently classified as high-churn?
         bool IsHighChurnDirectory(const std::wstring& dir) const;
@@ -148,7 +149,7 @@ namespace titan::fim
         void RememberTempFile(const FileEvent& event, uint32_t effective_pid);
         void RemoveRecentTemp(const std::wstring& identity);
         std::wstring ExtractDir(const std::wstring& path) const;
-        void         UpdateChurn(const std::wstring& dir);
+        void         UpdateChurn(const std::wstring& dir, uint32_t count = 1);
         bool         CheckAnomalies(TempBucket& bucket, TempFileEntry& entry,
             const FileEvent& event);
         void         ElevateToBucketA(TempBucket& bucket, TempFileEntry& entry,

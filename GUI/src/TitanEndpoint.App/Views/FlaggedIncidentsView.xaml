@@ -1,0 +1,129 @@
+<UserControl x:Class="TitanEndpoint.App.Views.FlaggedIncidentsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:TitanEndpoint.App.ViewModels"
+             xmlns:ctl="clr-namespace:TitanEndpoint.App.Controls">
+    <!-- Santosh, 2026-11-21: "copy paste all those things, and then you add some more rules in
+         there" - modeled on IncidentGraphView.xaml, bound to FlaggedIncidentsViewModel (a sibling
+         class, not a dependent of CorrelationGraphViewModel - see that file's own doc comment).
+         Only real additions over the copied layout: the per-card severity tint/tooltip (same
+         ThemeBrushes.ForNotability pattern OverviewView's Recent Activity already uses) and the
+         "Show All Incidents" button is dropped (this page has no pentagon node/pair to filter by,
+         so there is nothing for it to clear). -->
+    <UserControl.DataContext>
+        <vm:FlaggedIncidentsViewModel/>
+    </UserControl.DataContext>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <ctl:EndpointHeader Grid.Row="0" Header="{Binding Header}"/>
+
+        <Border Grid.Row="1" Style="{StaticResource CardStyle}" Margin="0,12,0,0">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                        <CheckBox Content="Pause Live Updates" IsChecked="{Binding IsPaused}" VerticalAlignment="Center"
+                                  AutomationProperties.AutomationId="PauseFlaggedIncidentsToggle"/>
+                        <CheckBox Content="Only Stands Out (red)" IsChecked="{Binding OnlyStandsOut}" VerticalAlignment="Center" Margin="14,0,0,0"
+                                  AutomationProperties.AutomationId="OnlyStandsOutToggle"/>
+                        <CheckBox Content="Only known-rule matches (violet)" IsChecked="{Binding OnlyKnownRules}" VerticalAlignment="Center" Margin="14,0,0,0"
+                                  AutomationProperties.AutomationId="OnlyKnownRulesToggle"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="Flagged Incidents — Correlated Activity With a Notable Signal" Style="{StaticResource SectionLabelStyle}"/>
+                        <TextBlock Text="Same real correlated incidents as Incident Graph, but only the ones where at least one endpoint's own record looked unusual (pale orange/red below) -- everything else, including every routine incident, is still on the Incident Graph page, untouched. A flag here is a visual-triage highlight on real fields (unsigned executable, unresolved process identity inside a real incident, a watched behavioral pattern, and so on) -- never a virus or threat verdict. Pale violet = a known community rule (Sigma / Wazuh / imported) matched one of the records; violet blended with orange or red = TITAN's own behaviour check AND a known rule both noticed it."
+                                   Style="{StaticResource SecondaryTextStyle}" FontSize="10.5" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        <TextBlock Text="{Binding StatusText}" Style="{StaticResource SecondaryTextStyle}" FontSize="11"
+                                   TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.AutomationId="FlaggedIncidentsStatusText"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <TextBlock Text="Search" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="11"/>
+                            <TextBox Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged, Delay=300}" Width="320"
+                                     ToolTip="Filter by process name, PID, incident number, endpoint or reason"
+                                     AutomationProperties.Name="Filter flagged incidents"
+                                     AutomationProperties.AutomationId="FlaggedIncidentsFilterTextBox"/>
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" AutomationProperties.AutomationId="FlaggedIncidentsScroll">
+                    <ItemsControl ItemsSource="{Binding Incidents}" AutomationProperties.AutomationId="FlaggedIncidentsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:FlaggedIncidentViewModel}">
+                                <Border BorderBrush="{StaticResource BorderBrush2}" BorderThickness="0,0,0,1" Padding="8,8"
+                                        Background="{Binding CardBrush}" ToolTip="{Binding SeverityTooltip}">
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <Border DockPanel.Dock="Right" CornerRadius="3" Padding="6,1" Background="{Binding CardBrush}"
+                                                    BorderBrush="{StaticResource BorderBrush2}" BorderThickness="1">
+                                                <TextBlock Text="{Binding BadgeText}" FontSize="9.5" FontWeight="SemiBold"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding HeaderText}" FontWeight="SemiBold" FontSize="11" Margin="0,0,0,2"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding CommonSummaryText}" Style="{StaticResource SecondaryTextStyle}" FontSize="10.5"
+                                                   TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                        <TextBlock Text="Why it is flagged" FontWeight="SemiBold" FontSize="11"/>
+                                        <TextBlock Text="{Binding WhyFlaggedText}" FontSize="11" TextWrapping="Wrap" Margin="0,1,0,4"/>
+                                        <StackPanel Visibility="{Binding HasKnownRule, Converter={StaticResource BoolToVis}}" Margin="0,0,0,4">
+                                            <TextBlock Text="Known detection rules matched (community rules: context, not a verdict)" FontWeight="SemiBold" FontSize="11"
+                                                       Foreground="{StaticResource KnownRuleAccentBrush}"/>
+                                            <TextBlock Text="{Binding KnownRulesText}" FontSize="11" TextWrapping="Wrap" Margin="0,1,0,0"
+                                                       AutomationProperties.AutomationId="FlaggedIncidentKnownRulesText"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding ActivityText}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                        <TextBlock Text="{Binding RepeatText}" Style="{StaticResource SecondaryTextStyle}" FontSize="10.5"
+                                                   FontStyle="Italic" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                                            <ItemsControl ItemsSource="{Binding Segments}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type vm:FlaggedSegmentViewModel}">
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Border Style="{StaticResource CardStyle}" Width="200" Margin="2">
+                                                                <StackPanel>
+                                                                    <DockPanel>
+                                                                        <Button DockPanel.Dock="Right" Content="Evidence" FontSize="9" Padding="4,1" Command="{Binding Member.OpenEvidenceCommand}"
+                                                                                AutomationProperties.Name="{Binding Member.DisplayEndpoint, StringFormat=Open evidence for {0}}"/>
+                                                                        <TextBlock Text="{Binding Member.DisplayEndpoint}" FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center"/>
+                                                                    </DockPanel>
+                                                                    <TextBlock Text="{Binding Member.RecordType}" Style="{StaticResource MonoTextStyle}" FontSize="9.5" Margin="0,1,0,0"/>
+                                                                    <TextBlock Text="{Binding Member.SubjectDetailText}" Style="{StaticResource MonoTextStyle}" FontSize="10" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                                                    <TextBlock Text="{Binding Member.PidText}" Style="{StaticResource SecondaryTextStyle}" FontSize="9.5" Margin="0,3,0,0"/>
+                                                                    <TextBlock Text="{Binding FlagReason, StringFormat=⚑ {0}}" FontSize="10" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                                               Visibility="{Binding IsFlagged, Converter={StaticResource BoolToVis}}"/>
+                                                                    <TextBlock Text="{Binding RuleText}" FontSize="10" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,4,0,0"
+                                                                               Foreground="{StaticResource KnownRuleAccentBrush}"
+                                                                               Visibility="{Binding HasRule, Converter={StaticResource BoolToVis}}"/>
+                                                                </StackPanel>
+                                                            </Border>
+                                                            <StackPanel Orientation="Vertical" VerticalAlignment="Center" Margin="2,0" Width="72">
+                                                                <TextBlock Text="{Binding ArrowText}" FontSize="16" HorizontalAlignment="Center"/>
+                                                                <TextBlock Text="{Binding EdgeLabelToNext}" FontSize="8.5" Style="{StaticResource SecondaryTextStyle}"
+                                                                           HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
+                                                            </StackPanel>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                        <TextBlock Text="{Binding MoreSegmentsText}" Style="{StaticResource SecondaryTextStyle}" FontSize="9.5"
+                                                   FontStyle="Italic" Margin="0,4,0,0"/>
+                                        <Button Content="Check Online (MalwareBazaar + VirusTotal)" Command="{Binding CheckOnlineCommand}"
+                                                HorizontalAlignment="Left" FontSize="10" Padding="6,2" Margin="0,8,0,0"
+                                                AutomationProperties.Name="Check this incident's real hashes and IPs against MalwareBazaar and VirusTotal"/>
+                                        <TextBlock Text="{Binding OnlineCheckResultText}" Style="{StaticResource MonoTextStyle}" FontSize="10"
+                                                   TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

@@ -45,6 +45,7 @@ target_link_libraries(titan_process PRIVATE
     bcrypt          # BCrypt SHA-256 (fingerprint + bloom keys)
     crypt32         # CryptQueryObject, Authenticode cert extraction
     wintrust        # WinVerifyTrust — signature verification
+    version         # GetFileVersionInfoExW — OriginalFilename
     normaliz        # NormalizeString — Unicode NFC
     kernel32        # Standard Win32 runtime
     ntdll           # NtQueryInformationProcess (via GetProcAddress)
@@ -71,6 +72,7 @@ target_link_libraries(process_logic_test PRIVATE
     bcrypt
     crypt32
     wintrust
+    version
     normaliz
 )
 
@@ -95,6 +97,7 @@ target_link_libraries(ipc_control_server_test PRIVATE
     bcrypt
     crypt32
     wintrust
+    version
     normaliz
     kernel32
     ntdll

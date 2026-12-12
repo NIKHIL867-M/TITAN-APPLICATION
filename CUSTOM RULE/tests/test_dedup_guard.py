@@ -8,7 +8,6 @@ Verifies that the DedupGuard correctly:
   - Handles edge cases (no PID, different hosts)
 """
 import time
-import pytest
 
 from watcher.event_bus import DedupGuard
 

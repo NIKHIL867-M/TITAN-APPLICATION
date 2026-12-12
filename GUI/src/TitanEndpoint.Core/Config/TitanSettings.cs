@@ -12,8 +12,6 @@ namespace TitanEndpoint.Core.Config;
 /// </summary>
 public sealed class TitanSettings
 {
-    private const string RootDirEnvPlaceholder = "%TITAN_ROOT%";
-
     public string TitanRootDirectory { get; set; } = string.Empty;
 
     public List<EndpointDefinition> Endpoints { get; set; } = new();

@@ -156,6 +156,8 @@ std::vector<std::string> LogTailer::ReadNewLines(size_t max_bytes)
             static_cast<uint64_t>(state.pending_partial_line.size());
     }
 
+    backlog_ = bytes_read_this_call >= max_bytes;
+
     if (bootstrap_pending_) {
         bootstrap_pending_ = false;
         SaveCheckpoint();

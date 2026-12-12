@@ -524,6 +524,91 @@ namespace titan {
     }
 
     // ============================================================================
+    // IMAGE IDENTITY HELPERS (run on the signature worker, never the ETW thread)
+    // ============================================================================
+
+    // OriginalFilename from the image's VERSIONINFO, i.e. the name the vendor
+    // compiled it as. Detection rules use it to catch renamed binaries (e.g.
+    // a copied cmd.exe run as "svch0st.exe"). Empty if the file has none.
+    std::wstring FilterEngine::ReadOriginalFileName(const std::wstring& path) {
+        DWORD ignored = 0;
+        const DWORD size = GetFileVersionInfoSizeExW(FILE_VER_GET_NEUTRAL, path.c_str(), &ignored);
+        if (size == 0 || size > (4u << 20))
+            return {};
+        std::vector<BYTE> buf(size);
+        if (!GetFileVersionInfoExW(FILE_VER_GET_NEUTRAL, path.c_str(), 0, size, buf.data()))
+            return {};
+
+        struct LangCp { WORD lang; WORD cp; };
+        LangCp* tr = nullptr;
+        UINT tr_len = 0;
+        std::vector<std::wstring> keys;
+        if (VerQueryValueW(buf.data(), L"\\VarFileInfo\\Translation",
+                reinterpret_cast<void**>(&tr), &tr_len) && tr) {
+            for (UINT i = 0; i < tr_len / sizeof(LangCp) && i < 4; ++i) {
+                wchar_t key[64];
+                swprintf_s(key, L"\\StringFileInfo\\%04x%04x\\OriginalFilename",
+                    tr[i].lang, tr[i].cp);
+                keys.emplace_back(key);
+            }
+        }
+        keys.emplace_back(L"\\StringFileInfo\\040904b0\\OriginalFilename");
+        keys.emplace_back(L"\\StringFileInfo\\040904e4\\OriginalFilename");
+
+        for (const auto& key : keys) {
+            wchar_t* value = nullptr;
+            UINT value_len = 0;
+            if (VerQueryValueW(buf.data(), key.c_str(),
+                    reinterpret_cast<void**>(&value), &value_len) && value && value_len > 1) {
+                std::wstring out(value, wcsnlen(value, value_len));
+                while (!out.empty() && iswspace(out.back())) out.pop_back();
+                if (!out.empty()) return out;
+            }
+        }
+        return {};
+    }
+
+    // SHA-256 of the image file, read with full sharing so a running program
+    // is never blocked. Files over kMaxImageHashBytes are skipped (empty) so
+    // the worker stays inside the ETW thread's kVerifyTimeout budget.
+    std::string FilterEngine::HashImageFile(const std::wstring& path) {
+        HANDLE file = CreateFileW(path.c_str(), GENERIC_READ,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        if (file == INVALID_HANDLE_VALUE)
+            return {};
+        LARGE_INTEGER file_size{};
+        if (!GetFileSizeEx(file, &file_size) || file_size.QuadPart <= 0 ||
+            file_size.QuadPart > kMaxImageHashBytes) {
+            CloseHandle(file);
+            return {};
+        }
+
+        std::string result;
+        BCRYPT_ALG_HANDLE alg = nullptr;
+        if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) == 0) {
+            BCRYPT_HASH_HANDLE hash = nullptr;
+            if (BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0) == 0) {
+                std::vector<BYTE> buffer(1 << 16);
+                DWORD read = 0;
+                bool ok = true;
+                while (ok && ReadFile(file, buffer.data(), static_cast<DWORD>(buffer.size()), &read, nullptr) && read > 0)
+                    ok = (BCryptHashData(hash, buffer.data(), read, 0) == 0);
+                BYTE digest[32];
+                if (ok && BCryptFinishHash(hash, digest, sizeof(digest), 0) == 0) {
+                    static const char* kHex = "0123456789abcdef";
+                    result.reserve(64);
+                    for (BYTE b : digest) { result += kHex[b >> 4]; result += kHex[b & 15]; }
+                }
+                BCryptDestroyHash(hash);
+            }
+            BCryptCloseAlgorithmProvider(alg, 0);
+        }
+        CloseHandle(file);
+        return result;
+    }
+
+    // ============================================================================
     // STAGE 3 — SIGNATURE VERIFICATION
     // ============================================================================
 
@@ -565,6 +650,8 @@ namespace titan {
                 v3.signature_valid = cached->valid;
                 v3.signature_signer = cached->signer;
                 v3.signature_thumbprint = cached->thumbprint;
+                v3.original_file_name = cached->original_file_name;
+                v3.image_sha256 = cached->image_sha256;
                 return;
             }
         }
@@ -581,6 +668,8 @@ namespace titan {
             v3.signature_valid = entry.valid;
             v3.signature_signer = entry.signer;
             v3.signature_thumbprint = entry.thumbprint;
+            v3.original_file_name = entry.original_file_name;
+            v3.image_sha256 = entry.image_sha256;
             return;
         }
 
@@ -683,6 +772,8 @@ namespace titan {
         WinVerifyTrust(static_cast<HWND>(INVALID_HANDLE_VALUE), &action_guid,
             &trust_data);
 
+        entry.original_file_name = ReadOriginalFileName(canonical_path);
+        entry.image_sha256 = HashImageFile(canonical_path);
         return entry;
     }
 

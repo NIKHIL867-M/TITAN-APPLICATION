@@ -733,28 +733,6 @@ public sealed class CustomRuleWizardViewModel : ViewModelBase
 
     private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max] + "...";
 
-    /// <summary>RuleIR.conditions items are {field, operator, value} objects (see
-    /// app/semantic_validator.py's Condition model) — rendered as "field operator value"
-    /// rather than raw JSON for readability; falls back to raw JSON for any shape mismatch.</summary>
-    private static IEnumerable<string> EnumerateConditions(JsonElement ir)
-    {
-        if (ir.ValueKind != JsonValueKind.Object || !ir.TryGetProperty("conditions", out var arr) || arr.ValueKind != JsonValueKind.Array)
-            yield break;
-        foreach (var item in arr.EnumerateArray())
-        {
-            if (item.ValueKind == JsonValueKind.Object &&
-                item.TryGetProperty("field", out var f) &&
-                item.TryGetProperty("operator", out var op) &&
-                item.TryGetProperty("value", out var v))
-            {
-                yield return $"{f.GetString()} {op.GetString()} {(v.ValueKind == JsonValueKind.String ? v.GetString() : v.GetRawText())}";
-            }
-            else
-            {
-                yield return item.GetRawText();
-            }
-        }
-    }
 }
 
 public sealed class RuleConditionEditorViewModel : ViewModelBase

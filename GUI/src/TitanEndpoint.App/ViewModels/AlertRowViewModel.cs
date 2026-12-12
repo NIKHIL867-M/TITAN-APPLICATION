@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Windows.Media;
 using TitanEndpoint.App.Common;
 using TitanEndpoint.Core.Json;
 
@@ -22,6 +23,16 @@ public sealed class AlertRowViewModel : ViewModelBase
     public string IntegrityText { get => _integrityText; set => SetField(ref _integrityText, value); }
 
     public bool IsHistorical { get; init; }
+
+    /// <summary>Which rule family raised this alert: custom (TITAN's own rules), sigma, wazuh, titan
+    /// (imported TITAN-format pack) or opencti. Drives the row's own tint and the Source column.</summary>
+    public string RuleSource { get; init; } = "custom";
+    public string SourceLabel => RuleSource switch
+    {
+        "sigma" => "Sigma", "wazuh" => "Wazuh", "titan" => "Imported", "opencti" => "OpenCTI", _ => "Custom"
+    };
+    public Brush? RowBrush => ThemeBrushes.ForRuleSource(RuleSource);
+    public bool HasRuleTint => RowBrush is not null;
 
     private bool _isAcknowledged;
     public bool IsAcknowledged { get => _isAcknowledged; set => SetField(ref _isAcknowledged, value); }
@@ -62,7 +73,9 @@ public sealed class AlertRowViewModel : ViewModelBase
             EvidencePath = r.GetString("evidence_path") ?? "",
             ActionResultsText = actionResultsText,
             IntegrityText = integrityText,
-            IsHistorical = r.IsSeedHistory
+            IsHistorical = r.IsSeedHistory,
+            RuleSource = r.GetString("rule_source")
+                ?? ((r.GetString("rule_id") ?? "").StartsWith("opencti:", StringComparison.Ordinal) ? "opencti" : "custom")
         };
     }
 }

@@ -168,7 +168,8 @@ public sealed class AlertsViewModel : ViewModelBase
         return row.RuleText.Contains(needle, StringComparison.OrdinalIgnoreCase)
             || row.Severity.Contains(needle, StringComparison.OrdinalIgnoreCase)
             || row.EventType.Contains(needle, StringComparison.OrdinalIgnoreCase)
-            || row.Summary.Contains(needle, StringComparison.OrdinalIgnoreCase);
+            || row.Summary.Contains(needle, StringComparison.OrdinalIgnoreCase)
+            || row.SourceLabel.Contains(needle, StringComparison.OrdinalIgnoreCase);
     }
 
     private void Tick()

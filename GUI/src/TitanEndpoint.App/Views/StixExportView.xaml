@@ -24,6 +24,21 @@
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
         <StackPanel>
 
+        <!-- OpenCTI LIVE FEED: status of the watcher-hosted bridge (CUSTOM RULE\intel). Inbound = OpenCTI
+             Live Stream indicators matched against this machine's live events; outbound = sightings
+             pushed to an OpenCTI TAXII Push collection. Read-only: configured in CUSTOM RULE\.env. -->
+        <Border Style="{StaticResource CardStyle}" Margin="0,8,0,0" DataContext="{Binding OpenCtiFeed}">
+            <StackPanel>
+                <DockPanel>
+                    <TextBlock Text="OpenCTI Live Feed" Style="{StaticResource SectionLabelStyle}"/>
+                    <TextBlock Text="{Binding StateText}" Style="{StaticResource MonoTextStyle}" FontSize="11.5" Margin="14,0,0,0"
+                               VerticalAlignment="Center" AutomationProperties.AutomationId="OpenCtiFeedStateText"/>
+                </DockPanel>
+                <TextBlock Text="{Binding DetailText}" Style="{StaticResource MonoTextStyle}" FontSize="10.5" TextWrapping="Wrap"
+                           Margin="0,8,0,0" AutomationProperties.AutomationId="OpenCtiFeedDetailText"/>
+            </StackPanel>
+        </Border>
+
         <Border Style="{StaticResource CardStyle}" Margin="0,8,0,8">
             <StackPanel>
                 <TextBlock Text="Correlated Logs to STIX" Style="{StaticResource SectionLabelStyle}"/>

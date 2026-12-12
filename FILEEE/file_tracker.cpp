@@ -442,7 +442,7 @@ namespace titan::fim
     // UpdateChurn — called ONLY from RecordDirectoryEvent (Bug A fix)
     // =========================================================================
 
-    void TempTracker::UpdateChurn(const std::wstring& dir)
+    void TempTracker::UpdateChurn(const std::wstring& dir, uint32_t count)
     {
         std::wstring key = ToLower(dir);
         auto& entry = dir_churn_[key];
@@ -458,7 +458,7 @@ namespace titan::fim
             entry.window_start = now;
         }
 
-        entry.count_this_second++;
+        entry.count_this_second += count == 0 ? 1 : count;
 
         if (entry.count_this_second >= HIGH_CHURN_THRESHOLD)
             entry.is_high_churn = true;
@@ -477,12 +477,12 @@ namespace titan::fim
     // RecordDirectoryEvent — sole entry point for churn counting (Bug A fix)
     // =========================================================================
 
-    void TempTracker::RecordDirectoryEvent(const std::wstring& path)
+    void TempTracker::RecordDirectoryEvent(const std::wstring& path, uint32_t count)
     {
         if (path.empty() || path == L"unresolved") return;
         std::wstring dir = ExtractDir(path);
         std::lock_guard<std::mutex> lock(mutex_);
-        UpdateChurn(dir);
+        UpdateChurn(dir, count);
     }
 
     // =========================================================================
@@ -503,6 +503,19 @@ namespace titan::fim
         if (!logger_ || event.pid <= 4 || event.path.empty() ||
             event.path == L"unresolved" || IsKnownTempPath(event.path))
             return;
+
+        // Only these actions are ever reported below; decide first so the
+        // (far more common) CLOSE/READ events skip the lock and origin scan.
+        const char* action = nullptr;
+        switch (event.action)
+        {
+        case FileAction::CREATE: action = "create"; break;
+        case FileAction::WRITE: action = "write"; break;
+        case FileAction::DELETE_F: action = "delete"; break;
+        case FileAction::RENAME: action = "rename"; break;
+        case FileAction::SET_INFO: action = "set_info"; break;
+        default: return;
+        }
 
         const auto now = std::chrono::steady_clock::now();
         std::vector<RecentTempActivity> origins;
@@ -539,17 +552,6 @@ namespace titan::fim
         {
             reason = "temp_process_touched_protected_target";
             severity = LogSeverity::WARNING;
-        }
-
-        const char* action = "unknown";
-        switch (event.action)
-        {
-        case FileAction::CREATE: action = "create"; break;
-        case FileAction::WRITE: action = "write"; break;
-        case FileAction::DELETE_F: action = "delete"; break;
-        case FileAction::RENAME: action = "rename"; break;
-        case FileAction::SET_INFO: action = "set_info"; break;
-        default: return;
         }
 
         for (const auto& origin : origins)

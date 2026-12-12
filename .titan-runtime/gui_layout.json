@@ -4,7 +4,7 @@
     "Top": 0,
     "Width": 1414.4,
     "Height": 822.4000000000001,
-    "Maximized": true
+    "Maximized": false
   },
   "Network.InvestigationTabIndex": 0,
   "Grid.CorrelationGroupsGrid": [
@@ -124,31 +124,31 @@
   "Grid.NetworkPacketGrid": [
     {
       "Header": "Time",
-      "Width": 76.82,
+      "Width": 113.62,
       "DisplayIndex": 0,
       "Visible": true
     },
     {
       "Header": "Process",
-      "Width": 146.82,
+      "Width": 185.21999999999997,
       "DisplayIndex": 1,
       "Visible": true
     },
     {
       "Header": "Local",
-      "Width": 156.82,
+      "Width": 139.21999999999997,
       "DisplayIndex": 2,
       "Visible": true
     },
     {
       "Header": "Remote",
-      "Width": 156.82,
+      "Width": 155.21999999999986,
       "DisplayIndex": 3,
       "Visible": true
     },
     {
       "Header": "Protocol",
-      "Width": 66.82,
+      "Width": 69.21999999999997,
       "DisplayIndex": 4,
       "Visible": true
     },
@@ -293,33 +293,39 @@
       "Visible": true
     },
     {
+      "Header": "Retained (graph)",
+      "Width": 176,
+      "DisplayIndex": 5,
+      "Visible": true
+    },
+    {
       "Header": "Records (session)",
       "Width": 110,
-      "DisplayIndex": 5,
+      "DisplayIndex": 6,
       "Visible": true
     },
     {
       "Header": "Last Write",
       "Width": 140,
-      "DisplayIndex": 6,
+      "DisplayIndex": 7,
       "Visible": true
     },
     {
       "Header": "Last Write Error",
       "Width": 160,
-      "DisplayIndex": 7,
+      "DisplayIndex": 8,
       "Visible": true
     },
     {
       "Header": "Directory",
       "Width": 154,
-      "DisplayIndex": 8,
+      "DisplayIndex": 9,
       "Visible": true
     },
     {
       "Header": "",
       "Width": 110,
-      "DisplayIndex": 9,
+      "DisplayIndex": 10,
       "Visible": true
     }
   ],
@@ -744,7 +750,7 @@
       "Visible": true
     }
   ],
-  "Splitter.CorrelationGraphMerged": 325.84000000000003,
+  "Splitter.CorrelationGraphMerged": 620,
   "Grid.FileEventsGrid": [
     {
       "Header": "Time",
@@ -786,6 +792,56 @@
       "Header": "Path",
       "Width": 252.20000000000005,
       "DisplayIndex": 6,
+      "Visible": true
+    }
+  ],
+  "Grid.ApplicationCatalogGrid": [
+    {
+      "Header": "Application",
+      "Width": 220,
+      "DisplayIndex": 0,
+      "Visible": true
+    },
+    {
+      "Header": "Executable",
+      "Width": 150,
+      "DisplayIndex": 1,
+      "Visible": true
+    },
+    {
+      "Header": "Publisher",
+      "Width": 160,
+      "DisplayIndex": 2,
+      "Visible": true
+    },
+    {
+      "Header": "Signature",
+      "Width": 90,
+      "DisplayIndex": 3,
+      "Visible": true
+    },
+    {
+      "Header": "State",
+      "Width": 140,
+      "DisplayIndex": 4,
+      "Visible": true
+    },
+    {
+      "Header": "PIDs",
+      "Width": 60,
+      "DisplayIndex": 5,
+      "Visible": true
+    },
+    {
+      "Header": "Path",
+      "Width": 265.20000000000005,
+      "DisplayIndex": 6,
+      "Visible": true
+    },
+    {
+      "Header": "Monitor",
+      "Width": 180,
+      "DisplayIndex": 7,
       "Visible": true
     }
   ]

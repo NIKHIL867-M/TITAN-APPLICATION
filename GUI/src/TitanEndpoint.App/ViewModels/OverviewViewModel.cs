@@ -62,7 +62,6 @@ public sealed class OverviewViewModel : ViewModelBase
 
     private readonly DispatcherTimer _fastTimer;
     private readonly DispatcherTimer _slowTimer;
-    private long _diskUsageBytes;
 
     public OverviewViewModel()
     {
@@ -157,7 +156,8 @@ public sealed class OverviewViewModel : ViewModelBase
                     EndpointName = state.Definition.DisplayName,
                     EventType = type,
                     MainEntity = entity,
-                    RawJson = r.RawLine
+                    RawJson = r.RawLine,
+                    Notability = TitanEndpoint.Core.Evidence.EvidenceNotability.Classify(id, r)
                 });
             }
         }
@@ -214,7 +214,6 @@ public sealed class OverviewViewModel : ViewModelBase
             var dir = App.Fleet.Get(id).Definition.LogDirectory;
             total += SafeDirectorySize(dir);
         }
-        _diskUsageBytes = total;
 
         var budget = App.Fleet.Settings.GlobalDiskBudgetBytes;
         DiskUsageText = $"{FormatBytes(total)} of {FormatBytes(budget)} budget";

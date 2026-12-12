@@ -22,6 +22,7 @@
 #include <vector>
 #include <windows.h>
 
+#include "cmdline_journal.h"
 using namespace titan;
 
 namespace {
@@ -257,6 +258,71 @@ int main() {
             ok &= Require(max_concurrent.load() <= 1,
                 "exactly 1 worker thread means at most 1 concurrent verify call ever runs");
         }
+    }
+
+    // ── ProcessStart payload: parent PID offset depends on event version ────
+    {
+        BYTE payload[64]{};
+        const DWORD pid = 1234, parent = 5678;
+        const uint64_t seq = 0x0000E8AA00000001ull, create_time = 0x01DB4C3B12345678ull;
+        // v3+: ProcessID, ProcessSequenceNumber, CreateTime, ParentProcessID
+        memcpy(payload, &pid, 4); memcpy(payload + 4, &seq, 8);
+        memcpy(payload + 12, &create_time, 8); memcpy(payload + 20, &parent, 4);
+        ok &= Require(ProcessMonitor::ParentPidFromStartEvent(payload, sizeof(payload), 3) == parent,
+            "v3 ProcessStart: parent read after the sequence number and CreateTime");
+        ok &= Require(ProcessMonitor::ParentPidFromStartEvent(payload, sizeof(payload), 4) == parent,
+            "v4 ProcessStart uses the v3 layout");
+        // v0-v2: ProcessID, CreateTime, ParentProcessID
+        BYTE old_payload[32]{};
+        memcpy(old_payload, &pid, 4); memcpy(old_payload + 4, &create_time, 8); memcpy(old_payload + 12, &parent, 4);
+        ok &= Require(ProcessMonitor::ParentPidFromStartEvent(old_payload, sizeof(old_payload), 2) == parent,
+            "v2 ProcessStart: parent read right after CreateTime");
+        ok &= Require(ProcessMonitor::ParentPidFromStartEvent(payload, 20, 3) == 0,
+            "a payload too short to hold the parent gives 0, not out-of-bounds bytes");
+    }
+
+    // ── Image identity: OriginalFileName + SHA-256 of a real signed binary ──
+    {
+        wchar_t sysdir[MAX_PATH]{};
+        GetSystemDirectoryW(sysdir, MAX_PATH);
+        const std::wstring cmd = std::wstring(sysdir) + L"\\cmd.exe";
+        std::wstring ofn = FilterEngine::ReadOriginalFileName(cmd);
+        for (auto& c : ofn) c = static_cast<wchar_t>(towlower(c));
+        ok &= Require(ofn == L"cmd.exe", "OriginalFileName is read from cmd.exe's version resource");
+        const std::string h1 = FilterEngine::HashImageFile(cmd);
+        ok &= Require(h1.size() == 64, "image SHA-256 is 64 hex characters");
+        ok &= Require(h1 == FilterEngine::HashImageFile(cmd), "image SHA-256 is stable for the same file");
+        ok &= Require(FilterEngine::HashImageFile(L"C:\\no\\such\\file.exe").empty(),
+            "a missing file gives an empty hash, not a crash");
+        ok &= Require(FilterEngine::ReadOriginalFileName(L"C:\\no\\such\\file.exe").empty(),
+            "a missing file gives an empty OriginalFileName");
+    }
+
+    // ── Command-line journal (Security 4688): parsing, PID-reuse guard, bounded store ──
+    {
+        const std::wstring xml =
+            L"<Event><EventData><Data Name='SubjectUserSid'>S-1-5-18</Data>"
+            L"<Data Name='NewProcessId'>0x1a2c</Data>"
+            L"<Data Name='NewProcessName'>C:\\Windows\\System32\\whoami.exe</Data>"
+            L"<Data Name='CommandLine'>whoami /all &amp; echo &quot;x&quot; &lt;TSIM&gt;</Data></EventData></Event>";
+        DWORD pid = 0;
+        std::wstring image, cmd;
+        ok &= Require(CmdlineJournal::ParseEvent4688(xml, pid, image, cmd), "4688 xml parses");
+        ok &= Require(pid == 0x1a2c, "4688 hex NewProcessId is read");
+        ok &= Require(image == L"C:\\Windows\\System32\\whoami.exe", "4688 NewProcessName is read");
+        ok &= Require(cmd == L"whoami /all & echo \"x\" <TSIM>", "4688 CommandLine is read and XML-unescaped");
+        ok &= Require(!CmdlineJournal::ParseEvent4688(L"<Event></Event>", pid, image, cmd), "xml without a process id is rejected");
+
+        auto& j = CmdlineJournal::Instance();
+        j.ForceActiveForTest(true);
+        j.Record(4242, L"C:\\Windows\\System32\\net.exe", L"net user bob");
+        ok &= Require(j.Lookup(4242, L"c:\\windows\\system32\\NET.EXE", 0) == L"net user bob", "journal returns the recorded command line");
+        ok &= Require(j.Lookup(4242, L"C:\\Temp\\other.exe", 0).empty(), "a reused PID for a different program does not get the old command line");
+        ok &= Require(j.Lookup(4243, L"", 0).empty(), "unknown PID gives an empty command line");
+        for (DWORD i = 0; i < 6000; ++i) j.Record(100000 + i, L"x.exe", L"x");
+        ok &= Require(j.Lookup(4242, L"", 0).empty(), "the store is bounded: the oldest entries are dropped");
+        ok &= Require(j.Lookup(105999, L"", 0) == L"x", "the newest entry is kept");
+        j.ForceActiveForTest(false);
     }
 
     std::filesystem::remove_all(root, ec);

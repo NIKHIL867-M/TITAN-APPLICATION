@@ -121,18 +121,17 @@ void UsbLogger::SetMaxArchives(size_t maxArchives)
     s_maxArchives = maxArchives < s_budgetMaxArchives ? maxArchives : s_budgetMaxArchives;
 }
 
+size_t UsbLogger::GetBudgetMaxArchives()
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    return s_budgetMaxArchives;
+}
+
 void UsbLogger::SetRetentionMaxArchives(size_t maxArchives)
 {
     std::lock_guard<std::mutex> lock(s_mutex);
     s_budgetMaxArchives = maxArchives;
     s_maxArchives = maxArchives;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-std::string UsbLogger::GetLogPath()
-{
-    std::lock_guard<std::mutex> lock(s_mutex);
-    return s_logPath;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

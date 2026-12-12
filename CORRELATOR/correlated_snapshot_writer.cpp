@@ -303,12 +303,6 @@ std::string CorrelatedSnapshotWriter::RenderEndpointGraph() const
     return out.str();
 }
 
-size_t CorrelatedSnapshotWriter::GroupsInSnapshot() const
-{
-    std::lock_guard<std::mutex> lock(mutex_);
-    return groups_.size();
-}
-
 std::string CorrelatedSnapshotWriter::GetLastError() const
 {
     std::lock_guard<std::mutex> lock(mutex_);

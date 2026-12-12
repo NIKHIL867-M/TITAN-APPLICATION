@@ -1,0 +1,30 @@
+<Window x:Class="TitanEndpoint.App.Views.RuleImportReportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="980" Height="680" MinWidth="600" MinHeight="380"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource WindowBgBrush}"
+        AutomationProperties.AutomationId="RuleImportReportWindow">
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TabControl x:Name="Tabs" Background="Transparent">
+            <TabItem x:Name="ReportTab" Header="Import result">
+                <TextBox x:Name="ReportText" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                         Foreground="{StaticResource TextPrimaryBrush}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                         TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                         AutomationProperties.AutomationId="RuleImportReportText"/>
+            </TabItem>
+            <TabItem x:Name="WatchedTab" Header="What TITAN watches">
+                <TextBox x:Name="WatchedText" IsReadOnly="True" BorderThickness="0" Background="Transparent"
+                         Foreground="{StaticResource TextPrimaryBrush}" FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                         TextWrapping="NoWrap" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                         AutomationProperties.AutomationId="RuleWatchedText"/>
+            </TabItem>
+        </TabControl>
+        <Button Grid.Row="1" Content="Close" HorizontalAlignment="Right" Padding="14,3" Margin="0,8,0,0" IsCancel="True"
+                Click="OnClose" AutomationProperties.AutomationId="RuleImportReportClose"/>
+    </Grid>
+</Window>

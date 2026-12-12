@@ -1,4 +1,6 @@
 #include "process_monitor.h"
+#include "cmdline_journal.h"
+#include <cstdlib>
 
 #include <algorithm>
 #include <chrono>
@@ -6,6 +8,7 @@
 #include <fstream>
 #include <iostream>
 #include <sddl.h>
+#include <tdh.h>
 #include <sstream>
 #include <vector>
 #include <winternl.h>
@@ -249,6 +252,23 @@ namespace titan {
 
         ConsoleLogger::LogInfo("Starting ProcessMonitor (ETW Kernel-Process)...");
 
+        // Command lines of programs that exit before they can be read come from Security event 4688.
+        // Off switch: set TITAN_PROCESS_AUDIT=0 to leave the Windows audit settings alone.
+        {
+            wchar_t flag[8]{};
+            const DWORD flag_len = GetEnvironmentVariableW(L"TITAN_PROCESS_AUDIT", flag, 8);
+            const bool enable = !(flag_len > 0 && flag[0] == L'0');
+            auto& journal = CmdlineJournal::Instance();
+            if (journal.Start(enable)) {
+                ConsoleLogger::LogInfo(journal.AuditingEnabledByUs()
+                    ? "Command-line journal active (Windows process-creation auditing was switched ON by TITAN; "
+                      "undo with: auditpol /set /subcategory:\"Process Creation\" /success:disable)"
+                    : "Command-line journal active (Security event 4688)");
+            } else {
+                ConsoleLogger::LogInfo("Command-line journal unavailable (needs administrator); short-lived programs may log without arguments");
+            }
+        }
+
         if (!StartEtwSession()) {
             ConsoleLogger::LogError("Failed to start ETW session");
             return false;
@@ -264,6 +284,7 @@ namespace titan {
             return;
 
         stop_requested_.store(true);
+        CmdlineJournal::Instance().Stop();
         StopEtwSession();
 
         if (consumer_thread_.joinable())
@@ -289,6 +310,23 @@ namespace titan {
         props->Wnode.ClientContext = 1;
         props->Wnode.Flags = WNODE_FLAG_TRACED_GUID;
         props->LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
+        // FIX (2026-11-18, real evidence gap found live): this struct never set
+        // BufferSize/MinimumBuffers/MaximumBuffers, so they defaulted to 0 and
+        // Windows fell back to its small built-in real-time buffer pool. Under a
+        // burst of process activity (confirmed live: a one-shot test program run
+        // while this collector reported "degraded" with etw_events_lost>0 was
+        // missed entirely -- its own process_start/stop events never arrived),
+        // the kernel real-time buffers filled and overflowed faster than the
+        // consumer thread could drain them via ProcessTrace. APP\src\applog_etw_
+        // collector.cpp hit the identical class of bug on its own Kernel-File
+        // session (see its comment: "proved too small during a normal browser
+        // workload and produced a real, visible evidence gap") and fixed it with
+        // these same values, already proven out there at a higher real event
+        // rate than this collector normally sees -- reused here rather than
+        // guessing a new number.
+        props->BufferSize = 64;        // KB per buffer
+        props->MinimumBuffers = 32;
+        props->MaximumBuffers = 256;   // 256 x 64 KB = 16 MiB ceiling, still bounded
         props->FlushTimer = 1;
         props->LoggerNameOffset = sizeof(EVENT_TRACE_PROPERTIES);
 
@@ -477,6 +515,8 @@ namespace titan {
             << "\"status\":\"" << (degraded ? "degraded" : "healthy") << "\","
             << "\"final\":" << (final_record ? "true" : "false") << ","
             << "\"collecting\":" << (monitoring_enabled_.load() ? "true" : "false") << ","
+            << "\"command_line_source\":\"" << CmdlineJournal::Instance().Source() << "\","
+            << "\"command_lines_from_journal\":" << CmdlineJournal::Instance().Served() << ","
             << "\"persistence_enabled\":" << (logger_.IsSaveLogsEnabled() ? "true" : "false") << ","
             << "\"events_processed\":" << events_processed_.load() << ","
             << "\"events_forwarded\":" << events_forwarded_.load() << ","
@@ -549,7 +589,7 @@ namespace titan {
 
             switch (record->EventHeader.EventDescriptor.Id) {
             case kEvtProcessStart:
-                HandleProcessStart(data, len, ts);
+                HandleProcessStart(data, len, ts, record->EventHeader.EventDescriptor.Version, record);
                 break;
             case kEvtProcessStop:
                 HandleProcessStop(data, len, ts);
@@ -582,15 +622,37 @@ namespace titan {
     //   7. Per-event console output added
     // ============================================================================
 
+    // The event's own ImageName (an NT device path such as
+    // \Device\HarddiskVolume3\Windows\System32\whoami.exe), read by property
+    // name through TDH so it is right for every event version. Empty if absent.
+    static std::wstring EtwImageName(PEVENT_RECORD record) {
+        if (record == nullptr) return {};
+        PROPERTY_DATA_DESCRIPTOR desc{};
+        desc.PropertyName = reinterpret_cast<ULONGLONG>(L"ImageName");
+        desc.ArrayIndex = ULONG_MAX;
+        ULONG size = 0;
+        if (TdhGetPropertySize(record, 0, nullptr, 1, &desc, &size) != ERROR_SUCCESS ||
+            size < sizeof(wchar_t) || size > 65536)
+            return {};
+        std::vector<BYTE> buf(size);
+        if (TdhGetProperty(record, 0, nullptr, 1, &desc, size, buf.data()) != ERROR_SUCCESS)
+            return {};
+        std::wstring name(reinterpret_cast<const wchar_t*>(buf.data()), size / sizeof(wchar_t));
+        while (!name.empty() && name.back() == L'\0') name.pop_back();
+        return name;
+    }
+
     void ProcessMonitor::HandleProcessStart(const BYTE* data, ULONG len,
-        uint64_t ts) {
+        uint64_t ts, UCHAR version, PEVENT_RECORD record) {
         if (len < 16)
             return;
 
         const DWORD pid =
             static_cast<DWORD>(*reinterpret_cast<const uint32_t*>(data));
-        const DWORD parent_pid =
-            static_cast<DWORD>(*reinterpret_cast<const uint32_t*>(data + 4));
+        // Was read at offset 4 -- the low half of ProcessSequenceNumber on
+        // Windows 10/11 -- so parent_pid was junk and the parent's path never
+        // resolved. The offset depends on the event version; see the helper.
+        const DWORD parent_pid = ParentPidFromStartEvent(data, len, version);
 
         HANDLE hProcess =
             OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pid);
@@ -599,10 +661,18 @@ namespace titan {
             hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
 
         std::wstring image_path = ResolveImagePath(pid);
+        // A short-lived program (whoami, net, ipconfig...) often exits before
+        // it can be opened -- about half of all starts lost their name that
+        // way. The start event itself carries the image, so use it then.
+        if (image_path.empty())
+            image_path = utils::DevicePathToDrivePath(EtwImageName(record));
         std::wstring parent_path = ResolveImagePath(parent_pid);
 
         // Command line via NtQueryInformationProcess (no ToolHelp32).
         std::wstring cmdline = QueryCommandLine(pid);
+        // Exited before it could be read (about 80% of launches in a live test): ask the journal.
+        if (cmdline.empty())
+            cmdline = CmdlineJournal::Instance().Lookup(pid, image_path, 40);
 
         TokenElevation elev = TokenElevation::Unknown;
         IntegrityLevel integ = IntegrityLevel::Unknown;
@@ -746,9 +816,10 @@ namespace titan {
         if (len < 4)
             return;
         const DWORD pid = *reinterpret_cast<const uint32_t*>(data);
-        const DWORD parent_pid_for_stop = (len >= 8)
-            ? *reinterpret_cast<const uint32_t*>(data + 4)
-            : 0;
+        // ProcessStop's payload has no parent PID (after ProcessID come
+        // CreateTime and ExitTime), so the parent always comes from what we
+        // cached at start.
+        const DWORD parent_pid_for_stop = 0;
 
         // FIX: Read cached identity BEFORE erasing the accumulator.
         // ResolveImagePath(pid) almost always returns empty for a stopped process
@@ -822,16 +893,18 @@ namespace titan {
 
         const DWORD pid =
             static_cast<DWORD>(*reinterpret_cast<const uint32_t*>(data));
-        const DWORD parent_pid =
-            static_cast<DWORD>(*reinterpret_cast<const uint32_t*>(data + 4));
-
         HANDLE hProcess =
             OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pid);
         if (!hProcess)
             hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
 
+        // kEvtProcessDCStart (id 3) is, per the provider manifest, ThreadStart:
+        // ProcessID(4), ThreadID(4), ... -- it carries no parent PID (offset 4
+        // was the thread ID). The process is alive, so ask it for its parent.
+        const DWORD parent_pid = hProcess ? QueryRealParent(hProcess) : 0;
+
         std::wstring image_path = ResolveImagePath(pid);
-        std::wstring parent_path = ResolveImagePath(parent_pid);
+        std::wstring parent_path = parent_pid ? ResolveImagePath(parent_pid) : std::wstring{};
         std::wstring cmdline = QueryCommandLine(pid);
 
         TokenElevation elev = TokenElevation::Unknown;
@@ -1052,35 +1125,6 @@ namespace titan {
 
     IntegrityLevel ProcessMonitor::QueryIntegrity(HANDLE hToken) {
         return utils::GetIntegrityFromToken(hToken);
-    }
-
-    std::wstring ProcessMonitor::ReadUnicodeString(const BYTE* data, ULONG& offset,
-        ULONG len) {
-        if (offset + 2 > len)
-            return {};
-        const auto* str = reinterpret_cast<const wchar_t*>(data + offset);
-        size_t n = 0;
-        while (offset + (n + 1) * 2 <= len && str[n] != L'\0')
-            ++n;
-        std::wstring result(str, n);
-        offset += static_cast<ULONG>((n + 1) * sizeof(wchar_t));
-        return result;
-    }
-
-    std::string ProcessMonitor::ReadSidString(const BYTE* data, ULONG& offset,
-        ULONG len) {
-        if (offset >= len)
-            return {};
-        auto* psid = reinterpret_cast<PSID>(const_cast<BYTE*>(data + offset));
-        if (!IsValidSid(psid))
-            return {};
-        LPSTR s = nullptr;
-        std::string result;
-        if (ConvertSidToStringSidA(psid, &s)) {
-            result = s;
-            LocalFree(s);
-        }
-        return result;
     }
 
 } // namespace titan

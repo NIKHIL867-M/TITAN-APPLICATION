@@ -47,6 +47,10 @@ namespace titan {
         bool         valid{ false };
         std::wstring signer;
         std::wstring thumbprint;
+        // Image identity, computed on the same background worker and cached
+        // with the signature (once per unique path). Empty when unavailable.
+        std::wstring original_file_name;   // VERSIONINFO OriginalFilename
+        std::string  image_sha256;         // hex; empty if file > kMaxImageHashBytes
     };
 
     // ============================================================================
@@ -145,6 +149,11 @@ namespace titan {
         uint64_t GetCompressedCount() const noexcept { return cmp_count_.load(); }
         uint64_t GetTotalSeen()       const noexcept { return total_count_.load(); }
         uint64_t GetSnapshotCompressedCount() const noexcept { return snapshot_cmp_count_.load(); }
+
+        // Image identity helpers (pure file reads; used by the signature worker).
+        static std::wstring ReadOriginalFileName(const std::wstring& path);
+        static std::string  HashImageFile(const std::wstring& path);
+        static constexpr int64_t kMaxImageHashBytes = 16ll * 1024 * 1024;
 
     private:
         // Stage implementations

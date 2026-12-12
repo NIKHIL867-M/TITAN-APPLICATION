@@ -136,16 +136,6 @@ namespace titan {
         static Event CreateNetworkEvent(
             const NetworkInfo& info, EventSource source);
 
-        const NetworkInfo& GetNetworkInfo() const noexcept {
-            return network_;
-        }
-        EventSource GetSource() const noexcept {
-            return source_;
-        }
-        const std::chrono::system_clock::time_point& GetTimestamp() const noexcept {
-            return timestamp_;
-        }
-
         std::string ToJson() const;
 
     private:

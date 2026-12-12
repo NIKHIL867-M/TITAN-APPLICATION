@@ -15,8 +15,7 @@ from typing import Any, Callable
 from xml.etree import ElementTree as ET
 
 from .base import (
-    Collector, xml_find, xml_find_data,
-    safe_int, parse_system_block, extract_raw_fields, extract_user,
+    Collector, xml_find, parse_system_block, extract_raw_fields, extract_user,
 )
 from watcher.bookmarks import EventBookmark
 
@@ -95,6 +94,7 @@ class SystemCollector(Collector):
         self._subscription = bookmark.subscribe(_callback)
         logger.info("[system] Subscribed to channel: %s", self._channel)
         self._stop_event.wait()
+        bookmark.flush()  # persist the debounced latest position
 
     def stop(self) -> None:
         self._stop_event.set()

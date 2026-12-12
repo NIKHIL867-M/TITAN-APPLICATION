@@ -632,8 +632,10 @@ void UsbMonitor::PressureTickerLoop()
 {
     while (m_pressureThreadRunning.load(std::memory_order_acquire)) {
         m_pressureMonitor.Update();
-        UsbLogger::SetMaxArchives(
-            AdaptiveCap(kBaseMaxArchives, kFloorMaxArchives, m_pressureMonitor.GetFactor()));
+        // Scale the GUI-assigned budget, not a fixed base (a fixed base
+        // discarded the budget on every tick).
+        UsbLogger::SetMaxArchives(AdaptiveCap(
+            UsbLogger::GetBudgetMaxArchives(), kFloorMaxArchives, m_pressureMonitor.GetFactor()));
 
         // FIX (Round 3 live testing): EmitHealthRecord() was previously only
         // ever called on a ReadDirectoryChangesW buffer overflow, or once at

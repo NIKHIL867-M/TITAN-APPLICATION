@@ -204,33 +204,6 @@ namespace titan {
         return evt;
     }
 
-    Event Event::CreateNetworkEvent(const NetworkInfo& info, EventSource source) {
-        Event evt(EventType::NetworkConnect, source);
-        evt.network_ = info;
-        return evt;
-    }
-
-    Event Event::CreateFileEvent(const FileInfo& info, EventSource source) {
-        Event evt(EventType::FileCreate, source);
-        evt.file_ = info;
-        return evt;
-    }
-
-    Event Event::CreateRegistryEvent(const RegistryInfo& info,
-        EventSource source) {
-        Event evt(EventType::RegistrySet, source);
-        evt.registry_ = info;
-        return evt;
-    }
-
-    Event Event::CreateThreadEvent(const ThreadInfo& info, EventSource source) {
-        Event evt(info.is_remote ? EventType::ThreadRemoteCreate
-            : EventType::ThreadCreate,
-            source);
-        evt.thread_ = info;
-        return evt;
-    }
-
     Event Event::CreateCompressEvent(const CompressSummary& summary) {
         Event evt(EventType::ProcessStart, EventSource::Unknown);
         evt.compress_ = summary;
@@ -253,33 +226,6 @@ namespace titan {
         return (type_ == EventType::ProcessStart || type_ == EventType::ProcessStop ||
             type_ == EventType::ProcessSnapshot)
             ? &process_
-            : nullptr;
-    }
-
-    const NetworkInfo* Event::GetNetworkInfo() const noexcept {
-        return (type_ == EventType::NetworkConnect ||
-            type_ == EventType::NetworkDisconnect)
-            ? &network_
-            : nullptr;
-    }
-
-    const FileInfo* Event::GetFileInfo() const noexcept {
-        return (type_ == EventType::FileCreate || type_ == EventType::FileModify ||
-            type_ == EventType::FileDelete)
-            ? &file_
-            : nullptr;
-    }
-
-    const RegistryInfo* Event::GetRegistryInfo() const noexcept {
-        return (type_ == EventType::RegistrySet || type_ == EventType::RegistryDelete)
-            ? &registry_
-            : nullptr;
-    }
-
-    const ThreadInfo* Event::GetThreadInfo() const noexcept {
-        return (type_ == EventType::ThreadCreate ||
-            type_ == EventType::ThreadRemoteCreate)
-            ? &thread_
             : nullptr;
     }
 
@@ -433,6 +379,10 @@ namespace titan {
         // Signature signer — only when we have one
         if (!v.signature_signer.empty())
             j << ",\"signature_signer\":\"" << EscapeJsonW(v.signature_signer) << '"';
+        if (!v.original_file_name.empty())
+            j << ",\"original_file_name\":\"" << EscapeJsonW(v.original_file_name) << '"';
+        if (!v.image_sha256.empty())
+            j << ",\"image_sha256\":\"" << v.image_sha256 << '"';
 
         // Fork / thread summary — only emit non-zero / non-empty values
         if (v.child_count > 0)
@@ -475,8 +425,11 @@ namespace titan {
             j << ",\"elevation\":\"" << utils::TokenElevationToString(v.elevation) << '"';
         if (v.integrity != IntegrityLevel::Unknown)
             j << ",\"integrity\":\"" << utils::IntegrityToString(v.integrity) << '"';
+        // Windows logon session. Named logon_session_id so it never collides
+        // with the evidence envelope's string "session_id" in the same line
+        // (JSON readers keep either the first or the last duplicate key).
         if (v.session_id != 0)
-            j << ",\"session_id\":" << v.session_id;
+            j << ",\"logon_session_id\":" << v.session_id;
         if (v.is_64bit)
             j << ",\"is_64bit\":true";
 
@@ -545,110 +498,6 @@ namespace titan {
         return CompressJson();
     }
 
-    std::wstring Event::ToJsonW() const {
-        const std::string utf8 = ToJson();
-        int needed = MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(),
-            static_cast<int>(utf8.size()), nullptr, 0);
-        if (needed <= 0)
-            return L"{}";
-
-        std::wstring out;
-        try {
-            out.resize(static_cast<size_t>(needed), L'\0');
-        }
-        catch (const std::length_error&) {
-            return L"{}";
-        }
-
-        MultiByteToWideChar(CP_UTF8, 0, utf8.c_str(), static_cast<int>(utf8.size()),
-            out.data(), needed);
-        return out;
-    }
-
-    // ============================================================================
-    // EVENT BUILDER
-    // ============================================================================
-
-    EventBuilder::EventBuilder(EventType type, EventSource source)
-        : event_(type, source) {
-    }
-
-    EventBuilder EventBuilder::Process(EventSource source) {
-        return EventBuilder(EventType::ProcessStart, source);
-    }
-    EventBuilder EventBuilder::Network(EventSource source) {
-        return EventBuilder(EventType::NetworkConnect, source);
-    }
-    EventBuilder EventBuilder::File(EventSource source) {
-        return EventBuilder(EventType::FileCreate, source);
-    }
-    EventBuilder EventBuilder::Registry(EventSource source) {
-        return EventBuilder(EventType::RegistrySet, source);
-    }
-    EventBuilder EventBuilder::Thread(EventSource source) {
-        return EventBuilder(EventType::ThreadCreate, source);
-    }
-
-    EventBuilder& EventBuilder::Pid(DWORD pid) {
-        if (event_.type_ == EventType::ProcessStart)
-            event_.process_.pid = pid;
-        else if (event_.type_ == EventType::NetworkConnect)
-            event_.network_.pid = pid;
-        return *this;
-    }
-
-    EventBuilder& EventBuilder::ParentPid(DWORD pid) {
-        event_.process_.parent_pid = pid;
-        return *this;
-    }
-    EventBuilder& EventBuilder::RealParentPid(DWORD pid) {
-        event_.process_.real_parent_pid = pid;
-        return *this;
-    }
-    EventBuilder& EventBuilder::ImagePath(std::wstring p) {
-        event_.process_.image_path = std::move(p);
-        return *this;
-    }
-    EventBuilder& EventBuilder::CommandLine(std::wstring c) {
-        event_.process_.command_line = std::move(c);
-        return *this;
-    }
-    EventBuilder& EventBuilder::User(std::wstring user, std::wstring sid) {
-        event_.process_.user_name = std::move(user);
-        event_.process_.user_sid = std::move(sid);
-        return *this;
-    }
-    EventBuilder& EventBuilder::Token(TokenElevation elevation,
-        IntegrityLevel integrity) {
-        event_.process_.elevation = elevation;
-        event_.process_.integrity = integrity;
-        return *this;
-    }
-    EventBuilder& EventBuilder::LocalEndpoint(const std::string& addr,
-        USHORT port) {
-        event_.network_.local_addr = addr;
-        event_.network_.local_port = port;
-        return *this;
-    }
-    EventBuilder& EventBuilder::RemoteEndpoint(const std::string& addr,
-        USHORT port) {
-        event_.network_.remote_addr = addr;
-        event_.network_.remote_port = port;
-        return *this;
-    }
-    EventBuilder& EventBuilder::Protocol(bool tcp, bool ipv6) {
-        event_.network_.is_tcp = tcp;
-        event_.network_.is_ipv6 = ipv6;
-        return *this;
-    }
-    EventBuilder& EventBuilder::DnsInfo(std::wstring query, std::wstring answer) {
-        event_.network_.dns_query = std::move(query);
-        event_.network_.dns_answer = std::move(answer);
-        return *this;
-    }
-
-    Event EventBuilder::Build() { return std::move(event_); }
-
     // ============================================================================
     // UTILITY FUNCTIONS
     // ============================================================================
@@ -668,19 +517,6 @@ namespace titan {
         case EventType::ThreadCreate:        return "thread_create";
         case EventType::ThreadRemoteCreate:  return "thread_remote_create";
         default:                             return "unknown";
-        }
-    }
-
-    std::string utils::EventSourceToString(EventSource source) {
-        switch (source) {
-        case EventSource::EtwKernelProcess:      return "etw_kernel_process";
-        case EventSource::EtwKernelNetwork:      return "etw_kernel_network";
-        case EventSource::EtwKernelFile:         return "etw_kernel_file";
-        case EventSource::EtwKernelRegistry:     return "etw_kernel_registry";
-        case EventSource::EtwThreatIntelligence: return "etw_threat_intel";
-        case EventSource::SysmonDns:             return "sysmon_dns";
-        case EventSource::KernelCallback:        return "kernel_callback";
-        default:                                 return "unknown";
         }
     }
 
@@ -709,14 +545,6 @@ namespace titan {
         case LocationType::SYSTEM:     return "SYSTEM";
         case LocationType::KNOWN_USER: return "KNOWN_USER";
         default:                       return "UNKNOWN";
-        }
-    }
-
-    std::string utils::FilterDecisionToString(FilterDecision decision) {
-        switch (decision) {
-        case FilterDecision::FORWARD:  return "FORWARD";
-        case FilterDecision::COMPRESS: return "COMPRESS";
-        default:                       return "FORWARD";
         }
     }
 

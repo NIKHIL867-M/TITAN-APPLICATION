@@ -40,6 +40,9 @@ public:
 
     const std::wstring& Directory() const { return directory_; }
     uint64_t BootstrappedBytes() const noexcept { return bootstrapped_bytes_; }
+    // True when the last ReadNewLines() stopped because it used its whole byte
+    // budget, i.e. more unread data is very likely waiting (a catch-up backlog).
+    bool HasBacklog() const noexcept { return backlog_; }
 
 private:
     struct FileState {
@@ -57,6 +60,7 @@ private:
     std::unordered_map<std::wstring, FileState> files_;
     bool bootstrap_pending_ = false;
     uint64_t bootstrapped_bytes_ = 0;
+    bool backlog_ = false;
 };
 
 } // namespace correlator

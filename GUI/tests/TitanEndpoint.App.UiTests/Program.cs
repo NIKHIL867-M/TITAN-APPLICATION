@@ -19,6 +19,58 @@ if (args.Length > 0 && string.Equals(args[0], "--demo-fleet", StringComparison.O
     return 0;
 }
 
+if (args.Length > 0 && string.Equals(args[0], "--ask-titan-demo", StringComparison.OrdinalIgnoreCase))
+{
+    var question = args.Length > 1 ? string.Join(" ", args.Skip(1)) : "did python.exe or powershell run recently on this machine";
+    AskTitanDemo.Run(question);
+    return 0;
+}
+
+if (args.Length > 0 && string.Equals(args[0], "--hash-check-demo", StringComparison.OrdinalIgnoreCase))
+{
+    var filePath = args.Length > 1 ? args[1] : @"C:\Windows\System32\notepad.exe";
+    HashCheckDemo.Run(filePath);
+    return 0;
+}
+
+if (args.Length > 0 && string.Equals(args[0], "--hash-check-attach", StringComparison.OrdinalIgnoreCase))
+{
+    HashCheckDemo.RunAttached();
+    return 0;
+}
+
+if (args.Length > 0 && string.Equals(args[0], "--incident-intel-demo", StringComparison.OrdinalIgnoreCase))
+{
+    var seconds = args.Length > 1 && int.TryParse(args[1], out var fs) ? fs : 90;
+    IncidentIntelDemo.Run(seconds);
+    return 0;
+}
+
+if (args.Length > 0 && string.Equals(args[0], "--verify-incident-result", StringComparison.OrdinalIgnoreCase))
+{
+    IncidentIntelDemo.VerifyCurrentState();
+    return 0;
+}
+
+if (args.Length > 0 && string.Equals(args[0], "--incident-check-fresh", StringComparison.OrdinalIgnoreCase))
+{
+    IncidentIntelDemo.RunFreshCheck();
+    return 0;
+}
+
+if (args.Length > 0 && string.Equals(args[0], "--incident-diag", StringComparison.OrdinalIgnoreCase))
+{
+    IncidentIntelDemo.DiagnosticClick();
+    return 0;
+}
+
+if (args.Length > 0 && string.Equals(args[0], "--incident-minimal", StringComparison.OrdinalIgnoreCase))
+{
+    var secs = args.Length > 1 && int.TryParse(args[1], out var ms) ? ms : 30;
+    IncidentIntelDemo.MinimalLiveCheck(secs);
+    return 0;
+}
+
 var allFailures = new List<string>();
 
 void RunSuite(string name, Func<List<string>> run)
@@ -55,6 +107,7 @@ var suites = new (string Name, Func<List<string>> Run)[]
     ("PortLiveTests", PortLiveTests.Run),
     ("ProcessLiveTests", ProcessLiveTests.Run),
     ("CustomRuleLiveTests", CustomRuleLiveTests.Run),
+    ("LogSearchLiveTests", LogSearchLiveTests.Run),
     ("CustomRuleProcessCleanupTests", CustomRuleProcessCleanupTests.Run),
     ("FailurePathTests", FailurePathTests.Run),
 };

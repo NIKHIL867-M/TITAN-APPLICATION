@@ -15,6 +15,10 @@ _LOCK = threading.Lock()
 _ROOT = Path(__file__).resolve().parent.parent
 
 
+# Longest time a bookmark may lag its file on disk (matches titan_sensors).
+_SAVE_INTERVAL_S = 5.0
+
+
 class EventBookmark:
     """Loads, advances, and atomically persists one channel bookmark."""
 
@@ -29,6 +33,12 @@ class EventBookmark:
         self.path = base / "bookmarks" / f"{safe_name}.xml"
         self.status_path = base / "collector_status.json"
         self.handle = None
+        # Disk-write debounce (see advance()). _dirty: the in-memory bookmark
+        # is ahead of the file on disk. _saved_at: monotonic time of the last
+        # successful save, None until the first one.
+        self._state_lock = threading.Lock()
+        self._dirty = False
+        self._saved_at: float | None = None
 
     def subscription_args(self) -> tuple[int, object | None]:
         if not self.path.exists():
@@ -49,10 +59,47 @@ class EventBookmark:
     _fail_counts: dict[str, int] = {}
 
     def advance(self, event_handle) -> None:
+        """Move the bookmark past ``event_handle``; persist it at most every
+        _SAVE_INTERVAL_S seconds.
+
+        Saving on every event rewrote this file once per Windows event (each
+        rewrite itself a file event the TITAN File endpoint records -- a
+        self-made flood during bursts). The in-memory bookmark is still updated
+        on every event; flush() writes the latest one on collector stop. After a
+        crash, at most ~_SAVE_INTERVAL_S seconds of events are re-delivered
+        (at-least-once, the same trade-off titan_sensors already makes); none
+        are skipped. A failed save is retried on the very next event.
+        """
+        with self._state_lock:
+            try:
+                if self.handle is None:
+                    self.handle = self.api.EvtCreateBookmark(None)
+                self.api.EvtUpdateBookmark(self.handle, event_handle)
+            except Exception as exc:
+                self._note_failure(exc)
+                return
+            self._dirty = True
+            if self._saved_at is not None and time.monotonic() - self._saved_at < _SAVE_INTERVAL_S:
+                return
+            self._persist_locked()
+
+    def flush(self) -> None:
+        """Write the latest in-memory bookmark if it is newer than the file."""
+        with self._state_lock:
+            if self._dirty and self.handle is not None:
+                self._persist_locked()
+
+    def _note_failure(self, exc: Exception) -> None:
+        count = EventBookmark._fail_counts.get(self.channel, 0) + 1
+        EventBookmark._fail_counts[self.channel] = count
+        if count == 1 or count % 100 == 0:
+            logger.warning(
+                "[%s] Bookmark update failed (%d total so far): %s",
+                self.channel, count, exc,
+            )
+
+    def _persist_locked(self) -> None:
         try:
-            if self.handle is None:
-                self.handle = self.api.EvtCreateBookmark(None)
-            self.api.EvtUpdateBookmark(self.handle, event_handle)
             xml = self.api.EvtRender(self.handle, self.api.EvtRenderBookmark)
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".xml.tmp")
@@ -85,14 +132,10 @@ class EventBookmark:
                     except OSError:
                         pass
                     raise last_exc
+            self._dirty = False
+            self._saved_at = time.monotonic()
         except Exception as exc:
-            count = EventBookmark._fail_counts.get(self.channel, 0) + 1
-            EventBookmark._fail_counts[self.channel] = count
-            if count == 1 or count % 100 == 0:
-                logger.warning(
-                    "[%s] Bookmark update failed (%d total so far): %s",
-                    self.channel, count, exc,
-                )
+            self._note_failure(exc)
 
     def subscribe(self, callback):
         """Subscribe after the bookmark, falling back safely if it is stale."""

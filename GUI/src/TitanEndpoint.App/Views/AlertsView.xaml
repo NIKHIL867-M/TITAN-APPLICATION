@@ -37,12 +37,35 @@
         <DockPanel Grid.Row="2" Margin="0,0,0,8">
             <Button DockPanel.Dock="Right" Content="Load older verified alerts" Command="{Binding LoadOlderCommand}" Padding="8,3"
                     AutomationProperties.Name="Load older verified alerts" AutomationProperties.AutomationId="LoadOlderAlertsButton"/>
-            <TextBlock Text="{Binding SummaryText}" Style="{StaticResource SecondaryTextStyle}"/>
+            <StackPanel>
+                <TextBlock Text="{Binding SummaryText}" Style="{StaticResource SecondaryTextStyle}"/>
+                <StackPanel Orientation="Horizontal" Margin="0,4,0,0" AutomationProperties.Name="Alert colour legend">
+                    <Border Background="{StaticResource KnownRuleBrush}" BorderBrush="{StaticResource KnownRuleAccentBrush}" BorderThickness="1" Width="14" Height="10" Margin="0,0,4,0"/>
+                    <TextBlock Text="Known rule (Sigma / Wazuh / imported) — context, not an alarm" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,14,0"/>
+                    <Border Background="{StaticResource IntelRuleBrush}" BorderBrush="{StaticResource IntelRuleAccentBrush}" BorderThickness="1" Width="14" Height="10" Margin="0,0,4,0"/>
+                    <TextBlock Text="OpenCTI threat intel" Style="{StaticResource SecondaryTextStyle}" Margin="0,0,14,0"/>
+                    <TextBlock Text="No tint = your own custom rules" Style="{StaticResource SecondaryTextStyle}"/>
+                </StackPanel>
+            </StackPanel>
         </DockPanel>
 
         <DataGrid Grid.Row="3" ItemsSource="{Binding RowsView}" AutoGenerateColumns="False"
                   AutomationProperties.Name="Alerts" AutomationProperties.AutomationId="AlertsGrid"
                   common:LayoutPersistence.GridKey="AlertsGrid">
+            <!-- Rows raised by a known community rule (Sigma/Wazuh/imported) or OpenCTI keep their own pale
+                 tint; TITAN's own custom-rule rows keep the normal zebra look. Selection still shows. -->
+            <DataGrid.RowStyle>
+                <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasRuleTint}" Value="True">
+                            <Setter Property="Background" Value="{Binding RowBrush}"/>
+                        </DataTrigger>
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter Property="Background" Value="{StaticResource AccentBrushSoft}"/>
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+            </DataGrid.RowStyle>
             <DataGrid.Columns>
                 <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="90"/>
                 <DataGridTemplateColumn Header="" Width="30">
@@ -55,6 +78,7 @@
                     </DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="80"/>
+                <DataGridTextColumn Header="Source" Binding="{Binding SourceLabel}" Width="80"/>
                 <DataGridTextColumn Header="Event" Binding="{Binding EventType}" Width="120"/>
                 <DataGridTextColumn Header="Rule" Binding="{Binding RuleText}" Width="220"/>
                 <DataGridTextColumn Header="Rule ID" Binding="{Binding RuleId}" Width="100"/>

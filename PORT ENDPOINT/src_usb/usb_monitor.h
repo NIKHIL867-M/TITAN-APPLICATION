@@ -149,7 +149,6 @@ private:
     ResourcePressureMonitor m_pressureMonitor{ "C:\\ProgramData\\TitanUSB\\logs\\" };
     std::thread             m_pressureThread;
     std::atomic<bool>       m_pressureThreadRunning{ false };
-    static constexpr size_t kBaseMaxArchives = 20;
     static constexpr size_t kFloorMaxArchives = 3;
 
     void LogError(const std::string& message);

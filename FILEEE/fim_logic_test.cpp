@@ -51,8 +51,43 @@ int main()
         L"C:\\Windows\\System32"), "path child boundary");
     ok &= Require(!PathStartsWith(L"C:\\Windows\\System32evil\\a.dll",
         L"C:\\Windows\\System32"), "path sibling boundary");
+    // High-signal names are never folded into a busy-directory summary (bucket A).
+    ok &= Require(IsHighSignalName(L"C:\\Users\\bob\\lsass_20261212.dmp"), "lsass dump name is high-signal");
+    ok &= Require(IsHighSignalName(L"C:\\x\\README_TO_DECRYPT.txt"), "ransom note name is high-signal");
+    ok &= Require(IsHighSignalName(L"C:\\x\\budget.xlsx.locked"), "ransomware extension is high-signal");
+    ok &= Require(IsHighSignalName(L"C:\\x\\SAM"), "bare SAM hive copy is high-signal");
+    ok &= Require(IsHighSignalName(L"C:\\x\\sam.save"), "SAM save copy is high-signal");
+    ok &= Require(!IsHighSignalName(L"C:\\x\\sample.txt"), "an ordinary name that starts with 'sam' is not high-signal");
+    ok &= Require(!IsHighSignalName(L"C:\\x\\system.log"), "system.log is not high-signal");
+    ok &= Require(!IsHighSignalName(L"C:\\Users\\bob\\notes.txt"), "ordinary document is not high-signal");
+    ok &= Require(ClassifyEvent(L"C:\\Users\\bob\\lsass_1.dmp") == EventBucket::A, "lsass dump is classified bucket A");
     ok &= Require(ClassifyEvent(L"C:\\Temp\\ordinary.bin") != EventBucket::DROP,
         "ordinary file must not be dropped");
+
+    {
+        // Dropped-events rescue: only strong matches come back, deduplicated, bounded.
+        auto make = [](FileAction a, const std::wstring& path, const std::wstring& proc) {
+            FileEvent e; e.action = a; e.path = path; e.process_name = proc; e.pid = 42; return e; };
+        DropRescue rescue;
+        const auto now = std::chrono::steady_clock::now();
+        ok &= Require(rescue.TakeIfDue(now).empty(), "rescue: nothing held, nothing due");
+        for (int i = 0; i < 5000; ++i)
+            rescue.Hold(make(FileAction::CLOSE, L"C:\\Users\\u\\notes" + std::to_wstring(i) + L".txt", L"notepad.exe"));
+        const auto tick = make(FileAction::CREATE, L"C:\\Users\\u\\Downloads\\x.exe", L"powershell.exe");
+        rescue.Hold(tick);
+        rescue.Hold(tick);
+        rescue.Hold(make(FileAction::WRITE, L"C:\\Users\\u\\Downloads\\report.docx", L"powershell.exe"));
+        rescue.Hold(make(FileAction::CREATE, L"C:\\Users\\u\\Downloads\\setup.exe", L"chrome.exe"));
+        const auto held = rescue.TakeIfDue(now);
+        ok &= Require(held.size() == 4, "rescue: plain closes are not even copied");
+        const auto found = DropRescue::Scan(held);
+        ok &= Require(found.size() == 1 && found[0].first.path == tick.path,
+            "rescue: one strong match (script host dropping an exe), duplicate merged, browser download ignored");
+        ok &= Require(rescue.TakeIfDue(now).empty(), "rescue: ring emptied after a scan");
+        for (size_t i = 0; i < DropRescue::RING_SIZE + 100; ++i)
+            rescue.Hold(tick);
+        ok &= Require(rescue.TakeIfDue(now).size() == DropRescue::RING_SIZE, "rescue: ring is bounded");
+    }
 
     {
         FileLogger logger;
@@ -337,6 +372,54 @@ int main()
             std::string::npos, "ETW loss counters persisted");
         ok &= Require(monitor_content.find("\"evidence_gap\":true") !=
             std::string::npos, "loss produces explicit evidence gap");
+    }
+
+    // ── Lossless CLOSE merging in the queue ─────────────────────────────────
+    // A burst of identical CLOSEs may be merged in the queue, but every one
+    // must still be accounted for (sum of repeat_count), and a WRITE between
+    // two CLOSEs of the same file object must never be merged away.
+    {
+        const auto merge_log = root / L"merge.jsonl";
+        FileMonitor monitor;
+        ok &= Require(monitor.Start(merge_log.wstring()), "merge monitor start");
+        FileEvent close;
+        close.action = FileAction::CLOSE;
+        close.path = L"C:\\Users\\Public\\Documents\\merge_target.txt";
+        close.pid = GetCurrentProcessId();
+        close.tid = GetCurrentThreadId();
+        close.creator_pid = close.pid;
+        close.file_key = 0xABCDEF01;
+        close.timestamp = std::chrono::system_clock::now();
+        for (int i = 0; i < 1000; ++i) monitor.SubmitEvent(close);
+
+        FileEvent other = close;                       // different file object
+        other.path = L"C:\\Users\\Public\\Documents\\merge_written.txt";
+        other.file_key = 0xABCDEF02;
+        other.action = FileAction::WRITE;
+        FileEvent other_close = other;
+        other_close.action = FileAction::CLOSE;
+        monitor.SubmitEvent(other_close);              // CLOSE, then WRITE, then CLOSE:
+        monitor.SubmitEvent(other);                    // the WRITE must stay between them
+        monitor.SubmitEvent(other_close);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        monitor.Stop();
+
+        uint64_t closes = 0;
+        bool written_pair = false;
+        std::ifstream in(merge_log);
+        for (std::string line; std::getline(in, line);)
+        {
+            if (line.find("merge_written.txt") != std::string::npos &&
+                line.find("\"action\":\"write\"") != std::string::npos)
+                written_pair = true;
+            if (line.find("merge_target.txt") == std::string::npos ||
+                line.find("\"action\":\"close\"") == std::string::npos)
+                continue;
+            const auto pos = line.find("\"repeat_count\":");
+            closes += pos == std::string::npos ? 1 : std::stoull(line.substr(pos + 15));
+        }
+        ok &= Require(closes == 1000, "every merged CLOSE is accounted for (sum of repeat_count == 1000)");
+        ok &= Require(written_pair, "a WRITE between two CLOSEs of one file is not merged away");
     }
 
     // ── RAM/disk auto-lightening ─────────────────────────────────────────────

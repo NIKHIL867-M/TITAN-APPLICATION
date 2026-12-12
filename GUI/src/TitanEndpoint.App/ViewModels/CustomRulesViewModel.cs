@@ -14,6 +14,8 @@ public sealed class CustomRulesViewModel : ViewModelBase
     public CustomRuleWizardViewModel Wizard { get; }
     public WatcherCoverageViewModel Coverage { get; }
     public WatcherActivityViewModel Activity { get; }
+    /// <summary>Known community rule packs (Sigma / Wazuh) and the universal rule importer.</summary>
+    public RulePacksViewModel RulePacks { get; } = new(App.Fleet.Settings.CustomRuleDataDirectory);
     private readonly CustomRuleApiClient _apiClient;
 
     private string _summaryText = "Waiting for data...";

@@ -109,6 +109,22 @@ namespace titan::fim
     // Handlers
     // =========================================================================
 
+    void FileProcessor::LogRescued(const FileEvent& event, const std::wstring& reason)
+    {
+        FileEvent ev = event;
+        if (ev.process_name.empty() || ev.process_name == L"unknown")
+            ev.process_name = ResolveProcessName(ev.pid);
+        const bool is_protected = IsProtectedPath(ev.path);
+        const bool is_executable = IsExecutableExtension(ev.path);
+        const bool is_document = IsDocumentExtension(ev.path);
+        std::string json = BuildJsonLog(ev, "", is_protected, is_executable, is_document, 0);
+        if (!json.empty() && json.back() == '}') json.pop_back();
+        json += ",\"rescued_from_drop\":true,\"rescue_reason\":\"" + EscapeJsonString(reason) + "\"}";
+        TraceEvent("RESCUED", json);
+        logger_->LogAggregated("rescued|" + std::to_string(static_cast<int>(ev.action)) + "|" +
+            EscapeJsonString(ToLower(ev.path)), json, LogSeverity::ALERT);
+    }
+
     void FileProcessor::HandleCreate(const FileEvent& event)
     {
         FileEvent ev = event;
@@ -188,6 +204,36 @@ namespace titan::fim
         }
     }
 
+    void FileProcessor::LogUnpairedClose(const FileEvent& event, uint64_t count)
+    {
+        // Santosh: "watch literally everything" -- a CLOSE with no
+        // matching WRITE entry used to be silently dropped, no record
+        // at all. Real cause found live: ETW's real-time callback can
+        // deliver Write/Close out of order for a very fast create-
+        // write-close sequence (the exact shape of writing a small
+        // file and closing it immediately), so the Close can arrive
+        // before HandleWrite ever created the active_writes_ entry it
+        // was expecting to find. This is still real, useful evidence
+        // (a file WAS closed) even without the write-count/timing detail
+        // a normally-paired record would have -- log it as a best-effort
+        // CLOSE rather than discarding it outright.
+        if (count == 0 || event.path == L"unresolved" || !logger_) return;
+
+        FileEvent ev = event;
+        if (ev.process_name.empty() || ev.process_name == L"unknown")
+            ev.process_name = ResolveProcessName(ev.pid);
+        const bool is_protected = IsProtectedPath(ev.path);
+        const bool is_executable = IsExecutableExtension(ev.path);
+        const bool is_document = IsDocumentExtension(ev.path);
+
+        LogSeverity sev = ScoreSeverity(FileAction::CLOSE, ev.path, ev.process_name);
+        std::string json = BuildJsonLog(ev, "", is_protected, is_executable, is_document, 0);
+
+        TraceEvent("CLOSE(unpaired)", json);
+        logger_->LogAggregated("close_unpaired|" + EscapeJsonString(ToLower(ev.path)),
+            json, sev, count);
+    }
+
     void FileProcessor::HandleClose(const FileEvent& event)
     {
         uint64_t         key = WriteKey(event);
@@ -207,32 +253,7 @@ namespace titan::fim
 
         if (!found)
         {
-            // Santosh: "watch literally everything" -- a CLOSE with no
-            // matching WRITE entry used to be silently dropped, no record
-            // at all. Real cause found live: ETW's real-time callback can
-            // deliver Write/Close out of order for a very fast create-
-            // write-close sequence (the exact shape of writing a small
-            // file and closing it immediately), so the Close can arrive
-            // before HandleWrite ever created the active_writes_ entry it
-            // was expecting to find. This is still real, useful evidence
-            // (a file WAS closed) even without the write-count/timing detail
-            // a normally-paired record would have -- log it as a best-effort
-            // CLOSE rather than discarding it outright.
-            if (event.path == L"unresolved" || !logger_) return;
-
-            FileEvent ev = event;
-            if (ev.process_name.empty() || ev.process_name == L"unknown")
-                ev.process_name = ResolveProcessName(ev.pid);
-            const bool is_protected = IsProtectedPath(ev.path);
-            const bool is_executable = IsExecutableExtension(ev.path);
-            const bool is_document = IsDocumentExtension(ev.path);
-
-            LogSeverity sev = ScoreSeverity(FileAction::CLOSE, ev.path, ev.process_name);
-            std::string json = BuildJsonLog(ev, "", is_protected, is_executable, is_document, 0);
-
-            TraceEvent("CLOSE(unpaired)", json);
-            logger_->LogAggregated("close_unpaired|" + EscapeJsonString(ToLower(ev.path)),
-                json, sev);
+            LogUnpairedClose(event, event.repeat);
             return;
         }
 
@@ -267,6 +288,11 @@ namespace titan::fim
         logger_->LogAggregated("write|" + EscapeJsonString(ToLower(entry.path)) +
             "|" + final_event.hash_status + "|" + final_event.current_sha256,
             json, sev);
+
+        // Merged duplicates beyond the first would each have found no entry
+        // (it was erased above) -- record them exactly as before.
+        if (event.repeat > 1)
+            LogUnpairedClose(event, event.repeat - 1);
     }
 
     void FileProcessor::HandleDelete(const FileEvent& event)

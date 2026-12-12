@@ -130,23 +130,29 @@
                                       AutomationProperties.AutomationId="RecentActivityList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:ActivityItemViewModel}">
-                                    <Grid Margin="0,3">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="70"/>
-                                            <ColumnDefinition Width="20"/>
-                                            <ColumnDefinition Width="110"/>
-                                            <ColumnDefinition Width="120"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="{Binding TimeLocalText}" Style="{StaticResource MonoTextStyle}" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding EndpointIcon}" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                        <TextBlock Grid.Column="2" Text="{Binding EndpointName}" Style="{StaticResource SecondaryTextStyle}"/>
-                                        <TextBlock Grid.Column="3" Text="{Binding EventType}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                        <TextBlock Grid.Column="4" Text="{Binding MainEntity}" Style="{StaticResource MonoTextStyle}" TextTrimming="CharacterEllipsis"/>
-                                        <Button Grid.Column="5" Content="Evidence" FontSize="10" Padding="4,1" Margin="6,0,0,0" Command="{Binding OpenEvidenceCommand}"
-                                                AutomationProperties.Name="{Binding MainEntity, StringFormat=Open evidence for: {0}}"/>
-                                    </Grid>
+                                    <!-- Santosh, 2026-11-18: pale background = EvidenceNotability's visual-triage
+                                         highlight (see that type's doc comment) — Routine rows get a near-invisible
+                                         tint, Notable/StandsOut rows draw the eye without hiding the row's own text.
+                                         ToolTip names the exact signal; null for Routine so no tooltip appears. -->
+                                    <Border Background="{Binding NotabilityBrush}" ToolTip="{Binding NotabilityReason}" Margin="0,1">
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="70"/>
+                                                <ColumnDefinition Width="20"/>
+                                                <ColumnDefinition Width="110"/>
+                                                <ColumnDefinition Width="120"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding TimeLocalText}" Style="{StaticResource MonoTextStyle}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding EndpointIcon}" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding EndpointName}" Style="{StaticResource SecondaryTextStyle}"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding EventType}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="4" Text="{Binding MainEntity}" Style="{StaticResource MonoTextStyle}" TextTrimming="CharacterEllipsis"/>
+                                            <Button Grid.Column="5" Content="Evidence" FontSize="10" Padding="4,1" Margin="6,0,0,0" Command="{Binding OpenEvidenceCommand}"
+                                                    AutomationProperties.Name="{Binding MainEntity, StringFormat=Open evidence for: {0}}"/>
+                                        </Grid>
+                                    </Border>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>

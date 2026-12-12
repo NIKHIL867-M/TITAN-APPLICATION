@@ -63,6 +63,7 @@ EVENT_FIELD_TYPES: dict[str, dict[str, str]] = {
     "process.tamper": {"name": "string", "pid": "integer", "tamper_type": "string", "host": "string"},
     "defender.detection": {"threat_name": "string", "severity": "string", "category": "string", "path": "string", "status": "string", "host": "string"},
     "defender.remediation": {"threat_name": "string", "severity": "string", "category": "string", "path": "string", "action": "string", "status": "string", "host": "string"},
+    "defender.event": {"event_id": "integer", "status": "string", "host": "string"},
     # ── titan_sensors: the 5 native TITAN ENDPOINT C++ sensors + Correlator ──
     "titan.process.stop": {"pid": "integer", "name": "string", "exit_time": "string", "host": "string"},
     "titan.file.modify": {"path": "string", "old_path": "string", "action": "string", "pid": "integer", "process_name": "string", "protected": "boolean", "executable": "boolean", "document": "boolean", "sha256": "string", "hash_status": "string", "host": "string"},
@@ -112,7 +113,7 @@ EVENT_COLLECTORS: dict[str, list[str]] = {
     "firewall.rule_change": ["firewall"], "file.delete": ["sysmon", "titan_sensors"],
     "named_pipe.create": ["sysmon"], "named_pipe.connect": ["sysmon"],
     "driver.load": ["sysmon"], "process.tamper": ["sysmon"],
-    "defender.detection": ["defender"], "defender.remediation": ["defender"],
+    "defender.detection": ["defender"], "defender.remediation": ["defender"], "defender.event": ["defender"],
     # ── titan_sensors-only event types ──
     "titan.process.stop": ["titan_sensors"],
     "titan.file.modify": ["titan_sensors"],
