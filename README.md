@@ -184,7 +184,7 @@ tags: [credential-access]
 
 ### A separate watcher
 
-Rules do not run inside the dashboard or the authoring service. The **Watcher Agent** is its **own process** with its own start and stop, its own tray icon and its own health status. Its plug-in collectors read system, WMI, registry, PowerShell, scheduled-task, USB, firewall, Defender and TITAN sensor events, and it evaluates every approved rule and every known rule against them. The dashboard can be closed and detection continues.
+Rules do not run inside the dashboard or the authoring service. The **Watcher Agent** is its **own process** with its own start and stop, its own tray icon and its own health status. Its plug-in collectors read system, WMI, registry, PowerShell, scheduled-task, USB, firewall, Defender and TITAN sensor events, and it evaluates every approved rule and every known rule against them.
 
 ![Custom rule packs in the dashboard](docs/screenshots/09_Custom_Rules.png)
 
