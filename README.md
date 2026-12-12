@@ -46,6 +46,7 @@ Five independent sensors, one correlator, rule-based and behaviour-based detecti
 - [How It Works](#how-it-works)
 - [Architecture](#architecture)
 - [The Five Sensors](#the-five-sensors)
+- [Custom Rules](#custom-rules-write-your-own-detection-logic)
 - [Detection: Rules Plus Behaviour](#detection-rules-plus-behaviour)
 - [End-to-End Example](#end-to-end-example)
 - [Proof: Simulation Results](#proof-simulation-results)
@@ -106,28 +107,21 @@ TITAN workflow:
 
 ```mermaid
 flowchart TB
-    GUI["Dashboard<br/>WPF · .NET 8"]
+    GUI["Dashboard · WPF .NET 8"]
+    AUTH["Custom Rule Service<br/>write rules in English or YAML<br/>validate · simulate · approve"]
+    WATCH["Watcher Agent · separate process<br/>Sigma · Wazuh · TITAN packs · bursts · your rules"]
     OCTI["OpenCTI<br/>indicators in · alerts out"]
     STIX["STIX 2.1 export"]
-    RULES["Rule Engine · Python / FastAPI<br/>Sigma · Wazuh · TITAN packs · burst detector"]
     COR["Correlator<br/>session timelines"]
-    subgraph SENS["Five native C++20 sensors (kernel ETW · Npcap · event logs)"]
-      direction LR
-      P["Process<br/>ETW + 4688"]
-      N["Network<br/>Npcap"]
-      F["Files<br/>ETW + SHA-256"]
-      A["Applications<br/>event logs"]
-      U["Port / USB<br/>PnP + HID"]
-    end
-    GOV["Resource governor in every sensor and the correlator:<br/>RAM and disk pressure lighten retention automatically"]
-    P & N & F & A & U --> COR --> RULES
-    P & N & F & A & U --> RULES
-    OCTI <--> RULES
-    RULES --> STIX
-    RULES --> GUI
-    COR --> GUI
-    GOV -.-> SENS
+    SENS["Five native sensors<br/>Process · Network · Files · Applications · Port/USB"]
+    SENS --> COR --> WATCH
+    AUTH -- approved rules --> WATCH
+    OCTI <--> WATCH
+    WATCH --> STIX
+    WATCH --> GUI
+    GUI -- author rules --> AUTH
 ```
+
 
 Each sensor is a **separate native program with its own log**. One failing, or being evaded, does not blind the others.
 
@@ -144,6 +138,55 @@ Each sensor is a **separate native program with its own log**. One failing, or b
 | **Port / USB** | Devices, storage, keyboard-injection timing | PnP and HID timing | `PORT ENDPOINT/` |
 
 The **Correlator** (`CORRELATOR/`) consumes all five and builds the session timeline.
+
+---
+
+## Custom Rules: Write Your Own Detection Logic
+
+The **Custom Rule Service** lets you add detections without writing code, in either of two ways:
+
+| Way | How it works |
+|---|---|
+| **In plain English** | Describe the behaviour ("alert when `powershell.exe` makes a network connection to a public address within 30 seconds of Word opening"). An AI parser turns it into a structured rule and explains what it assumed |
+| **In YAML** | Write the structured rule directly. The AI is skipped entirely, so it works offline and with no API key |
+
+Both ways go through **exactly the same checks**: structure, whether this machine can really collect the fields used, a **simulation on synthetic events**, and your **explicit approval**. English text is also screened for prompt injection, and regular expressions are checked for catastrophic backtracking before they are accepted.
+
+```yaml
+trigger_event: process.start
+conditions:
+  - field: command_line
+    operator: contains
+    value: "reg save"
+  - field: parent_name
+    operator: "!="
+    value: explorer.exe
+response_actions:
+  - type: alert
+severity: high
+priority: 8
+tags: [credential-access]
+```
+
+### What a rule can express
+
+| Logic | What it gives you |
+|---|---|
+| **41 event types** | Processes, logons, network and DNS, files, registry, services, scheduled tasks, WMI persistence, PowerShell script blocks, drivers, named pipes, USB, Defender events and TITAN's own sensor events |
+| **Typed conditions** | Strings, numbers and booleans. String operators: `==`, `!=`, `contains`, `not_contains`, `starts_with`, `ends_with`, `regex`, `is_public_ip`. Number operators: `>`, `>=`, `<`, `<=` |
+| **Counting over time** | Aggregate by one or more fields and fire when a threshold is reached inside a time window (seconds to days) |
+| **Multi-stage sequences** | Two to five stages, joined on a shared field, optionally in order, within a time limit |
+| **Sustained conditions** | Fire only if a condition stays true for a set time |
+| **Responses** | `alert`, `kill_process`, or `isolate_host` (network blocked, lifted automatically after a set time) |
+| **Review fields** | Severity, priority 1 to 10, tags, investigation steps and a suggested action, shown to you before you approve |
+
+**Safe by default:** the global dry-run is **on**, so a new rule only reports what it would have done until you switch it off.
+
+### A separate watcher
+
+Rules do not run inside the dashboard or the authoring service. The **Watcher Agent** is its **own process** with its own start and stop, its own tray icon and its own health status. Its plug-in collectors read system, WMI, registry, PowerShell, scheduled-task, USB, firewall, Defender and TITAN sensor events, and it evaluates every approved rule and every known rule against them. The dashboard can be closed and detection continues.
+
+![Custom rule packs in the dashboard](docs/screenshots/09_Custom_Rules.png)
 
 ---
 
