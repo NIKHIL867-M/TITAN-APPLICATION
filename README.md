@@ -60,6 +60,15 @@ Both are tested against harmless simulated attacks, so each claim has evidence b
 - **Tamper-aware runtime.** The dashboard verifies sensor executables against a hash manifest before launching them, and secrets are stored with Windows DPAPI.
 - **Interactive Correlation Graph.** Live endpoint-flow graph with auto-fit, zoom, hover preview and click-to-focus.
 
+## Detection: rules plus behaviour
+
+TITAN combines two ways of deciding something is suspicious:
+
+- **Rule-based:** 1,367 Sigma rules, Wazuh rule sets and 26 TITAN rule packs, all plain text and hot-reloaded. The full list is in [docs/RULES.md](docs/RULES.md).
+- **Behaviour-based:** rules and detectors that look at what a program *does*: its full command line, where it writes files and what they are named, how fast it renames or deletes, and where it connects. A renamed tool still gives itself away by its behaviour.
+
+Users can add their own rules in plain language through the Custom Rule wizard.
+
 ## Design
 
 - **Separation of concerns.** Sensors only observe and write telemetry. The correlator only joins. The rule engine only judges. The dashboard only presents. Each part can be started, stopped and tested alone.
@@ -86,9 +95,15 @@ Over the 173-test round TITAN detected 110 of the 139 behaviours that should be 
 - `docs/proof/simulation_detections.txt` — the monitoring and detection summary and the tests TITAN detected.
 - `docs/screenshots/` — the dashboard pages.
 
-| Correlation / alerts | Custom rules |
+### Dashboard
+
+| | |
 |---|---|
+| ![Process](docs/screenshots/02_Process.png) | ![Network](docs/screenshots/03_Network.png) |
+| ![Files](docs/screenshots/05_Files.png) | ![Port and USB](docs/screenshots/06_PortUsb.png) |
+| ![Correlation graph](docs/screenshots/07_CorrelationGraph.png) | ![Incident graph](docs/screenshots/08_IncidentGraph.png) |
 | ![Alerts](docs/screenshots/10_Alerts.png) | ![Custom rules](docs/screenshots/09_Custom_Rules.png) |
+| ![Flagged incidents](docs/screenshots/09_FlaggedIncidents.png) | ![System health](docs/screenshots/11_SystemHealth.png) |
 
 ## Components
 
