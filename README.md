@@ -36,13 +36,13 @@ Five independent sensors, one correlator, rule-based and behaviour-based detecti
 | **Headline results** | 144 of 159 behaviours monitored · 110 of 139 should-detect behaviours detected · Defender alone flagged 13 of 173 |
 | **Stack** | C++20 sensors (ETW, Npcap) · Python 3.12 / FastAPI rule engine · .NET 8 WPF dashboard |
 
-**Typical workflow:** sensors record what the machine does → the correlator joins the records → rules and behaviour detectors judge them → the dashboard shows the alert with its evidence → export as STIX 2.1 or send to OpenCTI.
+**Typical workflow:** sensors record what the machine does → the correlator joins the records → rules and behaviour detectors judge them (OpenCTI indicators included) → the dashboard shows the alert with its evidence → alerts go out as STIX 2.1 or to OpenCTI.
 
 ---
 
 ## Table of Contents
 
-- [The Problem](#the-problem-one-view-is-not-enough)
+- [The Problem](#the-problem-monitoring-that-sees-too-little-costs-too-much-and-explains-nothing)
 - [How It Works](#how-it-works)
 - [Architecture](#architecture)
 - [The Five Sensors](#the-five-sensors)
@@ -50,6 +50,7 @@ Five independent sensors, one correlator, rule-based and behaviour-based detecti
 - [End-to-End Example](#end-to-end-example)
 - [Proof: Simulation Results](#proof-simulation-results)
 - [Dashboard Tour](#dashboard-tour)
+- [Built to Stay Light](#built-to-stay-light)
 - [Design Principles](#design-principles)
 - [Methodology](#methodology)
 - [Installation](#installation)
@@ -59,15 +60,16 @@ Five independent sensors, one correlator, rule-based and behaviour-based detecti
 
 ---
 
-## The Problem: One View Is Not Enough
+## The Problem: Monitoring That Sees Too Little, Costs Too Much, And Explains Nothing
 
-Most endpoint tools watch the machine through a single lens: process starts, or file changes, or network traffic. A piece of malware only has to look harmless to that one lens.
+Endpoint monitoring usually fails in one of four ways. TITAN is built around fixing each of them.
 
-But behaviour has to land somewhere. A hidden process still has to touch a file, open a connection, start an application or plug into a port. And the detail that makes a technique obvious, such as the **command line**, is often exactly what a single sensor fails to capture: Windows' process-start trace carries no arguments, and short-lived programs exit before they can be read from memory.
-
-**TITAN** answers this with redundancy and context: independent sensors, each writing its own log, a correlator that links them, and rules that read the full detail.
-
----
+| What goes wrong | Why it matters | What TITAN does |
+|---|---|---|
+| **One lens.** The tool watches only processes, or only files, or only the network | Malware only has to look harmless to that one lens, yet behaviour has to land somewhere: a hidden process still touches a file, opens a connection or plugs into a port | **Five independent sensors**, each with its own log, so one being evaded or failing does not blind the rest |
+| **No arguments.** Windows' process-start trace carries no command line, and short-lived programs exit before it can be read | `reg save HKLM\SAM` and `reg query` look identical without arguments, so rules cannot tell attack from admin work | The Process sensor reads the **full command line from the Security 4688 journal**, recorded at creation time |
+| **Heavy monitoring.** Kernel-level tracing produces tens of thousands of events a second | A monitor that slows the machine gets switched off | **Adaptive load control**: novelty filtering, bounded stores and a RAM/disk pressure governor in every sensor (see [Built to stay light](#built-to-stay-light)) |
+| **Isolated alerts.** Each tool raises its own alert, and nothing links process, file and network | An analyst has to rebuild the story by hand, and threat intelligence sits in a separate system | A **correlator** builds one timeline per incident, and an **OpenCTI bridge** brings indicators in and sends alerts out as STIX 2.1 |
 
 ## How It Works
 
@@ -89,33 +91,42 @@ TITAN workflow:
   Rule engine judges every record: 1,367 Sigma rules · Wazuh rule sets ·
   26 TITAN behaviour rules · burst detector · your own plain-language rules
     ↓
-  Dashboard shows the alert with the raw evidence behind it
+  OpenCTI indicators are matched against live events; alerts go back out as STIX 2.1
     ↓
-  Export as STIX 2.1 or send to OpenCTI
+  Dashboard shows the alert with the raw evidence behind it
 ```
 
 ---
 
 ## Architecture
 
-```
-                       TITAN Dashboard (WPF, .NET 8)
-        Overview | Logs | Alerts | Correlation Graph | Incidents | Rules | Health
-                                    │  named pipes
-                          ┌─────────┴─────────┐
-                          │     Correlator    │  cross-sensor sessions and timelines
-                          └─────────┬─────────┘
-   ┌───────────┬───────────┬────────┴──┬────────────┬───────────┐
-   │  Process  │  Network  │   Files   │Applications│ Port / USB │   five native C++20 sensors
-   │ ETW +     │ Npcap +   │ ETW file  │ Event logs │ PnP, HID   │
-   │ 4688 audit│ socket map│ + SHA-256 │ + ETW      │ timing     │
-   └───────────┴───────────┴───────────┴────────────┴───────────┘
-                                    │  JSONL telemetry
-                          ┌─────────┴─────────┐
-                          │ Custom Rule Engine│  Python / FastAPI
-                          │ Sigma · Wazuh ·   │  alerts, STIX export, OpenCTI bridge
-                          │ TITAN rule packs  │
-                          └───────────────────┘
+**[Open the interactive diagram](https://htmlpreview.github.io/?https://github.com/NIKHIL867-M/TITAN-APPLICATION/blob/main/docs/architecture.html)**: click any component to light up its data flow and see what it does, how, and where it lives in the repo (the file is `docs/architecture.html`; open it locally if the preview does not load).
+
+![Interactive architecture diagram](docs/screenshots/architecture_interactive.png)
+
+```mermaid
+flowchart TB
+    GUI["Dashboard<br/>WPF · .NET 8"]
+    OCTI["OpenCTI<br/>indicators in · alerts out"]
+    STIX["STIX 2.1 export"]
+    RULES["Rule Engine · Python / FastAPI<br/>Sigma · Wazuh · TITAN packs · burst detector"]
+    COR["Correlator<br/>session timelines"]
+    subgraph SENS["Five native C++20 sensors (kernel ETW · Npcap · event logs)"]
+      direction LR
+      P["Process<br/>ETW + 4688"]
+      N["Network<br/>Npcap"]
+      F["Files<br/>ETW + SHA-256"]
+      A["Applications<br/>event logs"]
+      U["Port / USB<br/>PnP + HID"]
+    end
+    GOV["Resource governor in every sensor and the correlator:<br/>RAM and disk pressure lighten retention automatically"]
+    P & N & F & A & U --> COR --> RULES
+    P & N & F & A & U --> RULES
+    OCTI <--> RULES
+    RULES --> STIX
+    RULES --> GUI
+    COR --> GUI
+    GOV -.-> SENS
 ```
 
 Each sensor is a **separate native program with its own log**. One failing, or being evaded, does not blind the others.
@@ -234,6 +245,32 @@ TITAN is a **complement to Windows Defender, not a replacement**: Defender recog
 | ![Flagged incidents](docs/screenshots/09_FlaggedIncidents.png) | ![System health](docs/screenshots/11_SystemHealth.png) |
 
 The **Correlation Graph** is a live endpoint-flow graph with auto-fit, `Ctrl`+wheel zoom, hover preview and click-to-focus.
+
+---
+
+## Built to Stay Light
+
+TITAN runs many event streams at once, so the design goal is to **watch everything without becoming the load**.
+
+**Kernel-level monitoring.** Process and file activity comes straight from the Windows kernel's ETW providers (Kernel-Process, Kernel-File), network activity from wire-level Npcap capture, and process arguments from the Security audit journal. Nothing relies on a program reporting on itself.
+
+**Adaptive load control.** Every sensor and the correlator watch system RAM and disk and adjust on their own:
+
+| Tier | Trigger | Retention kept |
+|---|---|---|
+| **Normal** | Plenty of RAM and disk | Full |
+| **Lightened** | RAM at 85% or more, or under 2 GB free disk | Half |
+| **Severe** | RAM at 92% or more, or under 500 MB free disk | A quarter |
+
+The governor **never reduces what is monitored**, only how much evidence is retained, so detection stays on when the machine is busy.
+
+**Other ways it keeps usage low:**
+
+- **Novelty filter:** first-time behaviour is forwarded in full, repeats are compressed.
+- **Bounded everything:** fixed-size queues, caches and stores, size-limited logs and a disk budget (5 GB by default), so memory and disk use cannot grow without limit. The Process sensor runs in about 1.3 MB of fixed memory.
+- **Busy-folder summarising** in the Files sensor, while high-signal names such as credential dumps and ransom notes are always kept.
+- **Cheap rule evaluation:** a repeat memo keyed only on the fields rules read (about four times faster per event), automatic switch-off of any rule that costs too much CPU, alert cooldowns and a per-minute alert cap.
+- **Independent programs:** the sensors never block each other, so a slow part cannot stall the rest.
 
 ---
 
