@@ -1,0 +1,50 @@
+TITAN SIMULATION RESULTS
+tests run: 29   (should-detect: 25, monitor-only: 0, benign controls: 4)
+STEP 1a MONITORING (the launch/event was seen at all)      : 25/25
+STEP 1b MONITORING (full detail: command line / file name) : 24/25
+STEP 2  DETECTION  : 17/25 should-detect tests were flagged (16/24 of the ones that were monitored)
+WINDOWS DEFENDER (for comparison) flagged 0/29 tests on its own; TITAN flagged 17/29; only Defender: 0, only TITAN: 17
+(live watcher alerts/hits on these same tests: 2/29; the rest are suppressed repeats of the 30-minute cooldown, not misses)
+FALSE POSITIVES    : 0/4 benign controls were flagged
+
+BY CATEGORY (monitored / detected / total)
+  execution-lolbin     launch-seen  11  full-detail  10  of  11   detected   8/ 11
+  defence-evasion      launch-seen   6  full-detail   6  of   6   detected   5/  6
+  persistence          launch-seen   3  full-detail   3  of   3   detected   2/  3
+  credential-access    launch-seen   1  full-detail   1  of   1   detected   1/  1
+  lateral-movement     launch-seen   1  full-detail   1  of   1   detected   1/  1
+  network              launch-seen   3  full-detail   3  of   3   detected   0/  3
+  benign-control       launch-seen   4  full-detail   4  of   4   detected   0/  4
+
+VERDICT COUNTS: OK=20, OK(name-only)=1, MISSED=8
+
+DETAIL (id | verdict | category | technique | expected | monitored | detected-by | what was run)
+0001 | OK             | execution-lolbin   | T1218.003  | exp D | DEF:-                      | full        | Bypass UAC via CMSTP [high]; LOLBIN Execution From Abnormal Drive [medium]; System File Execution Location Anomaly [high] | [decoy cmstp.exe] /s C:\TitanSimLab\files\TSIM0001.inf
+0002 | OK             | execution-lolbin   | T1218.008  | exp D | DEF:-                      | full        | New DLL Registered Via Odbcconf.EXE [medium] | [decoy odbcconf.exe] /a {REGSVR C:\TitanSimLab\files\TSIM0002.dll}
+0003 | OK             | execution-lolbin   | T1218      | exp D | DEF:-                      | full        | Use of Pcalua For Execution [medium] | pcalua -a cmd.exe -c /c echo TSIM0003
+0004 | OK             | execution-lolbin   | T1055      | exp D | DEF:-                      | full        | Mavinject Inject DLL Into Running Process [high] | [decoy mavinject.exe] 4242 /INJECTRUNNING C:\TitanSimLab\files\TSIM0004.dll
+0005 | OK             | execution-lolbin   | T1218.005  | exp D | DEF:-                      | full        | LOLBIN Execution From Abnormal Drive [medium]; MSHTA Execution with Suspicious File Extensions [high]; Suspicious Mshta.EXE Execution Patterns [high] | [decoy mshta.exe] vbscript:Close(Execute("x=1")) TSIM0005
+0006 | OK(name-only)  | execution-lolbin   | T1059.001  | exp D | DEF:-                      | launch only | Suspicious Execution of Powershell with Base64 [medium]; Suspicious Invoke-WebRequest Execution With DirectIP [medium]; Usage Of Web Request Commands And Cmdlets [medium] | powershell -NoProfile -EncodedCommand VwByAGkAdABlAC0ATwB1AHQAcAB1AHQAIAAnAGYAcgBlAHMAaABfAGUAbgBjACcA
+0007 | OK             | execution-lolbin   | T1105      | exp D | DEF:-                      | full        | Suspicious Invoke-WebRequest Execution With DirectIP [medium]; Usage Of Web Request Commands And Cmdlets [medium] | powershell -NoProfile -Command "Invoke-WebRequest http://127.0.0.1:9/TSIM0007 -OutFile C:\TitanSimLab\files\w_
+0008 | OK             | defence-evasion    | T1562.004  | exp D | DEF:-                      | full        | Firewall Disabled via Netsh.EXE [medium] | [decoy netsh.exe] advfirewall set allprofiles state off TSIM0008
+0009 | OK             | defence-evasion    | T1070.004  | exp D | DEF:-                      | full        | Fsutil Suspicious Invocation [high] | [decoy fsutil.exe] usn deletejournal /d c: TSIM0009
+0010 | OK             | defence-evasion    | T1490      | exp D | DEF:-                      | full        | Shadow Copies Deletion Using Operating Systems Utilities [high] | [decoy wbadmin.exe] delete catalog -quiet TSIM0010
+0011 | OK             | defence-evasion    | T1562.002  | exp D | DEF:-                      | full        | ETW Trace Evasion Activity [high]; Suspicious Eventlog Clearing or Configuration Change Activity [high] | [decoy wevtutil.exe] sl Security /e:false TSIM0011
+0012 | OK             | defence-evasion    | T1564.001  | exp D | DEF:-                      | full        | Hiding Files with Attrib.exe [medium] | attrib +h +s C:\TitanSimLab\files\TSIM0012.txt
+0013 | MISSED         | persistence        | T1546.012  | exp D | DEF:-                      | full        | - | [decoy reg.exe] add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\notepad.ex
+0014 | OK             | persistence        | T1547.004  | exp D | DEF:-                      | full        | Reg Add Suspicious Paths [high] | [decoy reg.exe] add "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon" /v Userinit /d C:\x.exe /f TS
+0015 | OK             | persistence        | T1053.005  | exp D | DEF:-                      | full        | Schtasks Creation Or Modification With SYSTEM Privileges [high]; Suspicious Schtasks Schedule Type With High Privileges [medium]; System File Execution Location Anomaly [high] | [decoy schtasks.exe] /create /tn x_TSIM0015 /tr C:\x.exe /ru SYSTEM /sc onlogon /f
+0016 | OK             | credential-access  | T1003.001  | exp D | DEF:-                      | full        | LOLBIN Execution From Abnormal Drive [medium]; Potentially Suspicious Rundll32 Activity [medium]; Process Memory Dump Via Comsvcs.DLL [high] (+1) | [decoy rundll32.exe] C:\Windows\System32\comsvcs.dll, MiniDump 4242 C:\TitanSimLab\files\TSIM0016.dmp full
+0017 | OK             | lateral-movement   | T1018      | exp D | DEF:-                      | full        | Potential Recon Activity Via Nltest.EXE [medium] | [decoy nltest.exe] /dclist:corp.local TSIM0017
+0018 | OK             | execution-lolbin   | T1036.007  | exp D | DEF:-                      | full        | Suspicious Double Extension Files [high] | double-extension program invoice.pdf.exe in Downloads
+0019 | MISSED         | execution-lolbin   | T1204.002  | exp D | DEF:-                      | full        | - | macro document .docm in Downloads
+0020 | MISSED         | defence-evasion    | T1564.004  | exp D | DEF:-                      | full        | - | hidden NTFS stream written to a file
+0021 | MISSED         | execution-lolbin   | T1059.007  | exp D | DEF:-                      | full        | - | script in AppData Roaming
+0022 | MISSED         | execution-lolbin   | T1574.002  | exp D | DEF:-                      | full        | - | dll dropped in Temp
+0023 | MISSED         | network            | T1021.004  | exp D | DEF:-                      | full        | - | outbound SSH 22 to public address
+0024 | MISSED         | network            | T1021.001  | exp D | DEF:-                      | full        | - | outbound RDP 3389 to public address
+0025 | MISSED         | network            | T1071.004  | exp D | DEF:-                      | full        | - | DNS lookup random .top domain
+0026 | OK             | benign-control     | -          | exp N | DEF:-                      | full        | - | ipconfig TSIM0026
+0027 | OK             | benign-control     | -          | exp N | DEF:-                      | full        | - | tasklist /fi "imagename eq explorer.exe" TSIM0027
+0028 | OK             | benign-control     | -          | exp N | DEF:-                      | full        | - | python --version TSIM0028
+0029 | OK             | benign-control     | -          | exp N | DEF:-                      | full        | - | write a normal .xlsx
